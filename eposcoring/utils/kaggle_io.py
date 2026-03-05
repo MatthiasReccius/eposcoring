@@ -6,10 +6,14 @@ def _get_api() -> KaggleApi:
     """Authenticates and returns a Kaggle API instance.
     
     Requires KAGGLE_USERNAME and KAGGLE_KEY environment variables
-    or a kaggle.json credentials file at ~/.kaggle/kaggle.json
+    or a kaggle.json credentials file at winuser/.kaggle/kaggle.json
     """
     api = KaggleApi()
     api.authenticate()
+
+    kaggle_user = api.config_values['username']
+    print(f"Kaggle API authenticated as '{kaggle_user}'.")
+
     return api
 
 
