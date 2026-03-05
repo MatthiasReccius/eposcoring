@@ -1,5 +1,3 @@
-# scripts/run_dimensions.py
-
 import argparse
 import pickle
 from eposcoring.models.language_model import TransformersModel

@@ -1,5 +1,3 @@
-# scripts/run_preprocessing.py
-
 import argparse
 import pickle
 from eposcoring.preprocessing.documents import prepare_documents

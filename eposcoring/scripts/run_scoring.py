@@ -1,5 +1,3 @@
-# scripts/run_scoring.py
-
 import argparse
 import pickle
 from eposcoring.scoring.epo_scorer import EPOScorer_sentences

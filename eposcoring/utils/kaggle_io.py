@@ -1,14 +1,14 @@
 import os
 import json
-from kaggle.api.kaggle_api_extended import KaggleApiExtended
+from kaggle.api.kaggle_api_extended import KaggleApi
 
-def _get_api() -> KaggleApiExtended:
+def _get_api() -> KaggleApi:
     """Authenticates and returns a Kaggle API instance.
     
     Requires KAGGLE_USERNAME and KAGGLE_KEY environment variables
     or a kaggle.json credentials file at ~/.kaggle/kaggle.json
     """
-    api = KaggleApiExtended()
+    api = KaggleApi()
     api.authenticate()
     return api
 
