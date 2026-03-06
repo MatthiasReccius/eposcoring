@@ -2,6 +2,7 @@ import numpy as np
 import torch
 import collections
 from typing import NamedTuple, List, Optional
+from eposcoring.models.language_model import TransformersModel
 from eposcoring.dimensions.semantic_dimension import SemanticDimension
 
 class EPODimension(SemanticDimension):
