@@ -8,7 +8,7 @@ import collections
 import os
 import h5py
 import gc
-from src.dimensions.epo_dimension import EPODimension
+from eposcoring.dimensions.epo_dimension import EPODimension
 
 class EPOScorer_sentences():
 
