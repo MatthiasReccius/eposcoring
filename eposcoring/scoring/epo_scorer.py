@@ -88,8 +88,6 @@ class EPOScorer_sentences():
 
         if not self.embeddings_path and self.embeddings_to_file_name:
             self.embeddings_buffer = []
-            self.embeddings_file_path = os.path.join(os.path.dirname(self.path),
-                                                self.embeddings_to_file_name)
             
         if not isinstance(self.semantic_dimension, EPODimension):
             raise TypeError("The semantic_dimension must be an instance " +
@@ -663,6 +661,11 @@ class EPOScorer_sentences():
 
         language_model = self.semantic_dimension.language_model.model_path
         layers = self.semantic_dimension.layers
+
+        self.embeddings_file_path = os.path.join(os.path.dirname(self.path),
+                                                 self.embeddings_to_file_name + "_" +
+                                                 language_model.replace("/", "_") + 
+                                                 ".hdf5")
 
         with h5py.File(self.embeddings_file_path, "a") as f:
             f.attrs["model"] = language_model
