@@ -595,7 +595,7 @@ class EPOScorer_sentences():
                 doc_scores = []
                 for sent_embed in doc_embeddings.embeddings_list:
                     doc_score = torch.nn.functional.cosine_similarity(
-                        transform_vector, sent_embed, dim = -1).cpu().numpy()
+                        transform_vector, sent_embed, dim=-1).cpu().item()
                     doc_scores.append(doc_score)
                 # print(f"len of doc_scores: {len(doc_scores)}")
                     
@@ -610,7 +610,7 @@ class EPOScorer_sentences():
         else:
             doc_scores = None
 
-        semantic_score = score_storage(doc_embeddings.doc_id, doc_scores)
+        semantic_score = score_storage(doc_embeddings.doc_id, float(np.mean(doc_scores)))
 
         return(semantic_score, score_storage)
 
@@ -670,7 +670,7 @@ class EPOScorer_sentences():
 
             for i, doc in enumerate(self.embeddings_buffer):
                 doc_id = str(doc.doc_id) # Convert id to str to write to file
-                grp = f.create_group(doc_id)
+                grp = f.require_group(doc_id)
                 grp.create_dataset('doc_id', data = doc_id.encode('utf-8'))
                 
                 if self.sentence_level_scoring:
