@@ -45,17 +45,19 @@ class EPODimension(SemanticDimension):
             None, only uses attributes.
         """
 
-        self.positive_pole = self.get_pole_embedding(
-            self.sent_pos,
-            self.tokens_pos,
-        )
+        # self.positive_pole = self.get_pole_embedding(
+        #     self.sent_pos,
+        #     self.tokens_pos,
+        # )
 
-        self.negative_pole = self.get_pole_embedding(
-            self.sent_neg,
-            self.tokens_neg,
-        )
+        # self.negative_pole = self.get_pole_embedding(
+        #     self.sent_neg,
+        #     self.tokens_neg,
+        # )
 
-        epo_vector = self.compute_dimension_vector()
+        epo_vector = self.compute_dimension_vector(
+
+        )
 
         self.get_max_min(epo_vector)
 
@@ -74,13 +76,25 @@ class EPODimension(SemanticDimension):
 
 
     def compute_dimension_vector(
-            self,
-            ):
+            self
+        ):
         
+        pos_pole_encoded = self.language_model.tokenizer(self.tokens_pos[0][0], return_tensors="pt",
+                                                padding=True).to(self.device)
+        neg_pole_encoded = self.language_model.tokenizer(self.tokens_neg[0][0], return_tensors="pt",
+                                                padding=True).to(self.device)
+        
+        self.positive_pole = self.get_embedding(pos_pole_encoded)
+        self.negative_pole = self.get_embedding(neg_pole_encoded)
+
+        # print(self.positive_pole.shape)
+        # print(self.negative_pole.shape)
+
         midpoint = (self.positive_pole + self.negative_pole) / 2
         self.positive_pole = self.positive_pole - midpoint
         self.negative_pole = self.negative_pole - midpoint
-            
+    
+        
         difference_vec = (self.positive_pole - self.negative_pole).cpu()
         norm = np.linalg.norm(difference_vec)
         difference_unit_vec = (difference_vec / norm)
@@ -102,8 +116,8 @@ class EPODimension(SemanticDimension):
                         
         self.transformation_matrix = np.matmul(U, U.T)
         
-        orth_complement = np.dot(self.transformation_matrix, dimension_vector.T)
-        epo_vector_T = dimension_vector.T - orth_complement
+        orth_complement = np.dot(self.transformation_matrix, dimension_vector)
+        epo_vector_T = (dimension_vector - orth_complement).T
         
         return epo_vector_T
 
@@ -121,17 +135,26 @@ class EPODimension(SemanticDimension):
         basis_vectors = []
 
         for semantic_dimension in self.make_orthogonal_to:
+            print("\n\n gram_schmidt_orthogonalize \n\n")
+            print(type(semantic_dimension.semantic_dimension.dimension_vector[0]))
+            print(semantic_dimension.semantic_dimension.dimension_vector[0].shape)
 
-            vector = semantic_dimension.semantic_dimension.dimension_vector.T
+            vector = semantic_dimension.semantic_dimension.dimension_vector[0]
             basis_vectors.append(vector)
 
         V = np.hstack(basis_vectors)
+        print(f"\n\nV:\n{V}")
 
         vec_len = V.shape[0]
         dim = V.shape[1]
+        print(f"\n\nV.shape[0]:\n{vec_len}")
+        print(f"\n\nV.shape[1]:\n{dim}")
+
 
         # normalize the first row of V to get the first orthonormal basis vector:
         v1 = V[:,0]
+        print(f"\n\nv1:\n{v1}")
+        print(f"\n\nnorm v1:\n{np.linalg.norm(v1)}")
         U = v1 / np.linalg.norm(v1)
 
         for i in range(1, dim):
@@ -162,5 +185,6 @@ class EPODimension(SemanticDimension):
             y_new = v - proj_v
             u_dim = y_new / np.linalg.norm(y_new)
             U = np.column_stack([U, u_dim])
+            print(f"\n\nU.shape:\n{U.shape}")
 
         return U

@@ -60,17 +60,17 @@ class SemanticDimension:
             None, only uses attributes.
         """
 
-        self.positive_pole = self.get_pole_embedding(
-            self.sent_pos,
-            self.tokens_pos,
-        )
+        # self.positive'_pole = self.get_pole_embedding(
+        #     self.sent_pos,
+        #     self.tokens_pos,
+        # )
 
-        self.negative_pole = self.get_pole_embedding(
-            self.sent_neg,
-            self.tokens_neg,
-        )
+        # self.negative_pole = self.get_pole_embedding(
+        #     self.sent_neg,
+        #     self.tokens_neg,
+        # )
 
-        dimension_vector = self.compute_dimension_vector()
+        dimension_vector = self.get_dimension_vector()
         
         self.get_max_min(dimension_vector)
 
@@ -87,7 +87,56 @@ class SemanticDimension:
             self.neg_score
             )
 
+    def get_dimension_vector(
+        self
+    ):
 
+        """Returns a list of semantic differentials
+        for the given list of positive and negative embeddings. 
+        """
+
+        self.language_model.model.to(self.device)
+
+        dim_embed_list = []
+
+        for pos_tuple, neg_tuple in zip(self.tokens_pos, self.tokens_neg):
+            pos_pole_encoded = self.language_model.tokenizer(pos_tuple[0], return_tensors="pt",
+                                                    padding=True).to(self.device)
+            neg_pole_encoded = self.language_model.tokenizer(neg_tuple[0], return_tensors="pt",
+                                                    padding=True).to(self.device)
+            
+            pos_pole_embed = self.get_embedding(pos_pole_encoded)
+            neg_pole_embed = self.get_embedding(neg_pole_encoded)
+
+            print(pos_pole_embed.shape)
+            print(pos_pole_embed.shape)
+
+            dim_embed = self.compute_dimension_vector(pos_pole_embed, neg_pole_embed)
+
+            dim_embed_list.append(dim_embed)
+
+        return dim_embed_list
+
+
+    def get_embedding(
+            self,
+            tokens_encoded
+    ):
+        with torch.no_grad():
+            output = self.language_model.model(**tokens_encoded)
+            states = output.hidden_states
+
+        if self.concatenate_blocks:
+            # Concatenate embeddings from specified layers:
+            output = torch.cat([states[i] for i in self.layers], dim=-1).squeeze()
+        else:
+            # Average embeddings from specified layers:
+            output = torch.stack([states[i] for i in self.layers]).sum(0).squeeze()
+
+        mean_embedding = torch.mean(output, dim = 0, keepdim = True)
+
+        return mean_embedding
+    
     def get_pole_embedding(
         self,
         sent: str,
@@ -136,13 +185,17 @@ class SemanticDimension:
         return pole_embedding
 
 
-    def compute_dimension_vector(self):
+    def compute_dimension_vector(
+            self,
+            embed_pos,
+            embed_neg
+            ):
         
-        midpoint = (self.positive_pole + self.negative_pole) / 2
-        self.positive_pole = self.positive_pole - midpoint
-        self.negative_pole = self.negative_pole - midpoint
+        midpoint = (embed_pos + embed_neg) / 2
+        self.positive_pole = embed_pos - midpoint
+        self.negative_pole = embed_neg - midpoint
             
-        difference_vec = (self.positive_pole - self.negative_pole).cpu()
+        difference_vec = (embed_pos - embed_neg).cpu()
         norm = np.linalg.norm(difference_vec)
         difference_unit_vec = (difference_vec / norm)
         dimension_vector = np.transpose(difference_unit_vec)
