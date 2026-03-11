@@ -580,8 +580,8 @@ class EPOScorer_sentences():
             self.device)
         dimension_name = str(
             self.semantic_dimension.semantic_dimension.dimension)
-        max_val = self.semantic_dimension.semantic_dimension.max_value
-        min_val = self.semantic_dimension.semantic_dimension.min_value
+        # max_val = self.semantic_dimension.semantic_dimension.max_value
+        # min_val = self.semantic_dimension.semantic_dimension.min_value
         score_storage = collections.namedtuple(
             "semantic_score", ["doc_id", dimension_name])
 

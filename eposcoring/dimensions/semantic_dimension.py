@@ -70,21 +70,37 @@ class SemanticDimension:
         #     self.tokens_neg,
         # )
 
-        dimension_vector = self.get_dimension_vector()
+        dimension_vec_list = self.get_dimension_vector()
+        # print(f"length of dimension_vec_list: {len(dimension_vec_list)}")
+
+        # if multiple vectors are produced we reduce them to a single
+        # representative.  rather than a simple mean we extract the first
+        # principal component.  only perform the PCA when there is more
+        # than one vector available.
+        if len(dimension_vec_list) > 1:
+            dimension_vector = self.compute_first_principal_component(
+                dimension_vec_list
+            )
+            # print(f"shape after PCA: {dimension_vector.shape}")
+            # print(f"\n\n dimension_vector after PCA \n\n {dimension_vector}")
         
-        self.get_max_min(dimension_vector)
+        else:
+            dimension_vector = dimension_vec_list[0]
+
+        # self.get_max_min(dimension_vector)
 
         semantic_dimension_transform = collections.namedtuple(
             "semantic_dimension", ["dimension",
                                    "dimension_vector",
-                                   "max_value",
-                                   "min_value"])
+                                #    "max_value",
+                                #    "min_value"
+                                   ])
         
         self.semantic_dimension = semantic_dimension_transform(
             self.dimension_name,
             dimension_vector,
-            self.pos_score,
-            self.neg_score
+            # self.pos_score,
+            # self.neg_score
             )
 
     def get_dimension_vector(
@@ -108,14 +124,46 @@ class SemanticDimension:
             pos_pole_embed = self.get_embedding(pos_pole_encoded)
             neg_pole_embed = self.get_embedding(neg_pole_encoded)
 
-            print(pos_pole_embed.shape)
-            print(pos_pole_embed.shape)
+            # print(pos_pole_embed.shape)
+            # print(pos_pole_embed.shape)
 
             dim_embed = self.compute_dimension_vector(pos_pole_embed, neg_pole_embed)
 
             dim_embed_list.append(dim_embed)
 
         return dim_embed_list
+
+    def compute_first_principal_component(
+        self,
+        dimension_vectors,
+    ):
+        """Compute and return the first principal component.
+
+        ``dimension_vectors`` should be an iterable of vectors with shape
+        ``(d,)``.  The method converts the inputs to a numpy array and, 
+        without centering the data, performs an SVD; 
+        the leading right-singular vector is returned.  
+        A :class:`ValueError` is raised if fewer than two
+        vectors are supplied because PCA is undefined in that case.
+        """
+
+        if len(dimension_vectors) <= 1:
+            raise ValueError("dimension_vectors must contain more than one "
+                             "vector to compute PCA")
+        print(f"shape of dimension_vectors: {len(dimension_vectors)}, {dimension_vectors[0].shape}")
+        # convert stack to numpy array of shape (n_samples, n_features)
+        arr = np.stack([
+            v.detach().cpu().numpy().squeeze() if isinstance(v, torch.Tensor) else
+            np.asarray(v).squeeze()
+            for v in dimension_vectors
+        ])
+
+        # SVD; principal components are rows of vh
+        _, _, vh = np.linalg.svd(arr, full_matrices=False)
+        first_pc = vh[0]
+        print(f"This is the first principal component:\n {first_pc}")
+
+        return first_pc
 
 
     def get_embedding(

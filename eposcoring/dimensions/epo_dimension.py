@@ -45,67 +45,93 @@ class EPODimension(SemanticDimension):
             None, only uses attributes.
         """
 
-        # self.positive_pole = self.get_pole_embedding(
-        #     self.sent_pos,
-        #     self.tokens_pos,
-        # )
+        epo_vec_list = self.get_dimension_vector()
+        print(f"length of epo_vec_list: {len(epo_vec_list)}")
+        # if multiple vectors are produced we reduce them to a single
+        # representative. rather than a simple mean we extract the first
+        # principal component. only perform the PCA when there is more
+        # than one vector available.
+        if len(epo_vec_list) > 1:
+            epo_vector = self.compute_first_principal_component(
+                epo_vec_list
+            )
 
-        # self.negative_pole = self.get_pole_embedding(
-        #     self.sent_neg,
-        #     self.tokens_neg,
-        # )
+        else:
+            epo_vector = epo_vec_list[0]
 
-        epo_vector = self.compute_dimension_vector(
+        print(epo_vector.shape)
+            
+        # epo_vector_T = self.orthogonalize(epo_vector)
 
-        )
+        # epo_vector = np.transpose(epo_vector_T)
 
-        self.get_max_min(epo_vector)
+        # self.get_max_min(epo_vector)
+
+        epo_vector = torch.tensor(epo_vector, dtype=torch.float32)
 
         semantic_dimension_transform = collections.namedtuple(
             "semantic_dimension", ["dimension",
                                    "epo_vector",
-                                   "max_value",
-                                   "min_value"])
+                                #    "max_value",
+                                #    "min_value"
+                                   ])
         
         self.semantic_dimension = semantic_dimension_transform(
             self.dimension_name,
             epo_vector,
-            self.pos_score,
-            self.neg_score
+            # self.pos_score,
+            # self.neg_score
             )
 
 
+    def get_dimension_vector(
+        self
+    ):
+
+        """Returns a list of semantic differentials
+        for the given list of positive and negative embeddings. 
+        """
+
+        self.language_model.model.to(self.device)
+
+        dim_embed_list = []
+
+        for pos_tuple, neg_tuple in zip(self.tokens_pos, self.tokens_neg):
+            pos_pole_encoded = self.language_model.tokenizer(pos_tuple[0], return_tensors="pt",
+                                                    padding=True).to(self.device)
+            neg_pole_encoded = self.language_model.tokenizer(neg_tuple[0], return_tensors="pt",
+                                                    padding=True).to(self.device)
+            
+            pos_pole_embed = self.get_embedding(pos_pole_encoded)
+            neg_pole_embed = self.get_embedding(neg_pole_encoded)
+
+            print(pos_pole_embed.shape)
+            print(pos_pole_embed.shape)
+
+            dim_embed = self.compute_dimension_vector(pos_pole_embed, neg_pole_embed)
+
+            dim_embed_list.append(dim_embed)
+
+        return dim_embed_list
+
+
     def compute_dimension_vector(
-            self
+            self,
+            embed_pos,
+            embed_neg
         ):
         
-        pos_pole_encoded = self.language_model.tokenizer(self.tokens_pos[0][0], return_tensors="pt",
-                                                padding=True).to(self.device)
-        neg_pole_encoded = self.language_model.tokenizer(self.tokens_neg[0][0], return_tensors="pt",
-                                                padding=True).to(self.device)
-        
-        self.positive_pole = self.get_embedding(pos_pole_encoded)
-        self.negative_pole = self.get_embedding(neg_pole_encoded)
-
-        # print(self.positive_pole.shape)
-        # print(self.negative_pole.shape)
-
-        midpoint = (self.positive_pole + self.negative_pole) / 2
-        self.positive_pole = self.positive_pole - midpoint
-        self.negative_pole = self.negative_pole - midpoint
+        midpoint = (embed_pos + embed_neg) / 2
+        embed_pos = embed_pos - midpoint
+        embed_neg = embed_neg - midpoint
     
-        
-        difference_vec = (self.positive_pole - self.negative_pole).cpu()
+        difference_vec = (embed_pos - embed_neg).cpu()
         norm = np.linalg.norm(difference_vec)
         difference_unit_vec = (difference_vec / norm)
         dimension_vector = np.transpose(difference_unit_vec)
 
-        epo_vector_T = self.orthogonalize(dimension_vector)
-
-        epo_vector = np.transpose(epo_vector_T)
-
-        return epo_vector
-
+        return dimension_vector
+    
 
     def orthogonalize(
         self,
@@ -114,7 +140,7 @@ class EPODimension(SemanticDimension):
                     
         U = self.gram_schmidt_orthogonalize()
                         
-        self.transformation_matrix = np.matmul(U, U.T)
+        self.transformation_matrix = np.matmul(U.T, U)
         
         orth_complement = np.dot(self.transformation_matrix, dimension_vector)
         epo_vector_T = (dimension_vector - orth_complement).T
@@ -136,18 +162,19 @@ class EPODimension(SemanticDimension):
 
         for semantic_dimension in self.make_orthogonal_to:
             print("\n\n gram_schmidt_orthogonalize \n\n")
-            print(type(semantic_dimension.semantic_dimension.dimension_vector[0]))
-            print(semantic_dimension.semantic_dimension.dimension_vector[0].shape)
+            print(type(semantic_dimension.semantic_dimension.dimension_vector))
+            print(semantic_dimension.semantic_dimension.dimension_vector.shape)
 
-            vector = semantic_dimension.semantic_dimension.dimension_vector[0]
+            vector = semantic_dimension.semantic_dimension.dimension_vector
             basis_vectors.append(vector)
 
-        V = np.hstack(basis_vectors)
+        V = np.vstack(basis_vectors)
         print(f"\n\nV:\n{V}")
+        print(f"\n\nV.shape:\n{V.shape}")
 
         vec_len = V.shape[0]
-        dim = V.shape[1]
         print(f"\n\nV.shape[0]:\n{vec_len}")
+        dim = V.shape[1]
         print(f"\n\nV.shape[1]:\n{dim}")
 
 
