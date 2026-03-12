@@ -8,7 +8,7 @@ import collections
 import os
 import h5py
 import gc
-from eposcoring.dimensions.epo_dimension import EPODimension
+from eposcoring.dimensions.epo_dimension import EPODimension, SemanticDimension
 
 class EPOScorer_sentences():
 
@@ -89,7 +89,7 @@ class EPOScorer_sentences():
         if not self.embeddings_path and self.embeddings_to_file_name:
             self.embeddings_buffer = []
             
-        if not isinstance(self.semantic_dimension, EPODimension):
+        if not isinstance(self.semantic_dimension, EPODimension) and not isinstance(self.semantic_dimension, SemanticDimension):
             raise TypeError("The semantic_dimension must be an instance " +
                             "of the SemanticDimension class. Create " +
                             "an instance of SemanticDimension " +
@@ -505,7 +505,7 @@ class EPOScorer_sentences():
         """
 
         # Store the length of the word embeddings in an aux variable
-        emb_len = len(self.semantic_dimension.semantic_dimension.epo_vector)
+        emb_len = len(self.semantic_dimension.semantic_dimension.dimension_vector)
 
         sequence_level_embeddings = []
 
@@ -576,12 +576,12 @@ class EPOScorer_sentences():
             score_storage: A namedtuple subclass
         """
 
-        transform_vector = self.semantic_dimension.semantic_dimension.epo_vector.to(
+        transform_vector = self.semantic_dimension.semantic_dimension.dimension_vector.to(
             self.device)
         dimension_name = str(
             self.semantic_dimension.semantic_dimension.dimension)
-        max_val = self.semantic_dimension.semantic_dimension.max_value
-        min_val = self.semantic_dimension.semantic_dimension.min_value
+        # max_val = self.semantic_dimension.semantic_dimension.max_value
+        # min_val = self.semantic_dimension.semantic_dimension.min_value
         score_storage = collections.namedtuple(
             "semantic_score", ["doc_id", dimension_name])
 

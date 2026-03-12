@@ -80,6 +80,8 @@ class SemanticDimension:
                                    "max_value",
                                    "min_value"])
         
+        dimension_vector = torch.tensor(dimension_vector, dtype=torch.float32)
+
         self.semantic_dimension = semantic_dimension_transform(
             self.dimension_name,
             dimension_vector,

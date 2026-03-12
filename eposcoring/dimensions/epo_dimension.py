@@ -61,10 +61,12 @@ class EPODimension(SemanticDimension):
 
         semantic_dimension_transform = collections.namedtuple(
             "semantic_dimension", ["dimension",
-                                   "epo_vector",
+                                   "dimension_vector",
                                    "max_value",
                                    "min_value"])
         
+        epo_vector = torch.tensor(epo_vector, dtype=torch.float32)
+
         self.semantic_dimension = semantic_dimension_transform(
             self.dimension_name,
             epo_vector,
