@@ -136,6 +136,41 @@ SEMANTIC_DIMENSIONS = {
         "layers": [-1],
         "concatenate_blocks": True,
     },
+
+        "sem_dim_substance": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [
+            (f"Our costs have decreased by {mask_token}", 0, 20),
+            (f"Our overhead has decreased by {mask_token}", 0, 20),
+            (f"Our earnings per share have increased by {mask_token}", 0, 20),
+            (f"Our EPS have increased by {mask_token}", 0, 20),
+            (f"Our profits have increased by {mask_token}", 0, 20),
+            (f"Our sales have increased by {mask_token}", 0, 20),
+            (f"Our research and development has increased by {mask_token}", 0, 20),
+            (f"Our market share has increased by {mask_token}", 0, 20),
+            (f"Our EPS have grown by {mask_token}", 0, 20),
+            (f"Our profits have grown by {mask_token}", 0, 20),
+            # (f"Our sales have grown by {mask_token}", 0, 20),
+            # (f"Our research and development has grown by {mask_token}", 0, 20),
+            # (f"Our market share has grown by {mask_token}", 0, 20),
+        ],
+        "tokens_neg": [
+            (f"Our costs have increased by {mask_token}", 0, 20),
+            (f"Our overhead has increased by {mask_token}", 0, 20),
+            (f"Our costs have grown by {mask_token}", 0, 20),
+            (f"Our overhead has grown by {mask_token}", 0, 20),
+            (f"Our earnings per share have decreased by {mask_token}", 0, 20),
+            (f"Our EPS have decreased by {mask_token}", 0, 20),
+            (f"Our profits have decreased by {mask_token}", 0, 20),
+            (f"Our sales have decreased by {mask_token}", 0, 20),
+            (f"Our research and development has decreased by {mask_token}", 0, 20),
+            (f"Our market share has decreased by {mask_token}", 0, 20),
+        ],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
 }
 
 
