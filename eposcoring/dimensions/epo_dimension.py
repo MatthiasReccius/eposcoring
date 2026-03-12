@@ -71,7 +71,7 @@ class EPODimension(SemanticDimension):
 
         semantic_dimension_transform = collections.namedtuple(
             "semantic_dimension", ["dimension",
-                                   "epo_vector",
+                                   "dimension_vector",
                                 #    "max_value",
                                 #    "min_value"
                                    ])
