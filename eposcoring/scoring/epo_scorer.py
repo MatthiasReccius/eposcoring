@@ -1,4 +1,5 @@
 from typing import NamedTuple, List, Optional
+from datetime import datetime
 from tqdm import tqdm
 import csv
 import pandas as pd
@@ -78,6 +79,7 @@ class EPOScorer_sentences():
         self.sentence_level_scoring = sentence_level_scoring
         self.concatenate_blocks = concatenate_blocks
         self.seq_n_sentences = []
+        self.base_filename = None
 
         self.embeddings_storage = collections.namedtuple("doc",
          ["doc_id", "embeddings_list", "seq_length_list"])
@@ -621,6 +623,17 @@ class EPOScorer_sentences():
             score_storage: A namedtuple subclass
         """
 
+        # Extract base directory from self.path
+        base_dir = os.path.dirname(self.path)
+        
+        # Check if file exists and append version number if needed
+        file_path = os.path.join(base_dir, self.base_filename + ".csv")
+        
+        version = 2
+        while os.path.exists(file_path):
+            file_path = os.path.join(base_dir, self.base_filename + f"_v{version}.csv")
+            version += 1
+
         # Convert layers list to a string with elements separated by a semicolon
         # to allow for proper representation in the csv file
         layers_str = ' '.join(map(str, self.semantic_dimension.layers))
@@ -644,7 +657,7 @@ class EPOScorer_sentences():
                     "# tokens_pos: " +
                     str(layers_str) + "\n\n")
 
-        with open(self.path, "w", newline = "") as f:
+        with open(file_path, "w", newline = "") as f:
             f.write(metadata)
             writer = csv.writer(f)
             writer.writerow(score_storage._fields)
@@ -661,11 +674,27 @@ class EPOScorer_sentences():
 
         language_model = self.semantic_dimension.language_model.model_path
         layers = self.semantic_dimension.layers
+        dimension_name = self.semantic_dimension.semantic_dimension.dimension
 
-        self.embeddings_file_path = os.path.join(os.path.dirname(self.path),
-                                                 self.embeddings_to_file_name + "_" +
-                                                 language_model.replace("/", "_") + 
-                                                 ".hdf5")
+        # Get today's date in YYMMDD format
+        today_date = datetime.now().strftime("%y%m%d")
+        
+        # Build the base filename with date
+        self.base_filename = (today_date + "_" + 
+                         self.embeddings_to_file_name + "_" +
+                         language_model.replace("/", "-") + "_" +
+                         dimension_name.replace("_", "-"))
+        
+        # Check if file exists and append version number if needed
+        embeddings_dir = os.path.dirname(self.path)
+        file_path = os.path.join(embeddings_dir, self.base_filename + ".hdf5")
+        
+        version = 2
+        while os.path.exists(file_path):
+            file_path = os.path.join(embeddings_dir, self.base_filename + f"_v{version}.hdf5")
+            version += 1
+        
+        self.embeddings_file_path = file_path
 
         with h5py.File(self.embeddings_file_path, "a") as f:
             f.attrs["model"] = language_model
