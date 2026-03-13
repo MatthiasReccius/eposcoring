@@ -109,7 +109,7 @@ class SemanticDimension:
             pole_tokens = sent + tokens_tuple[0]
             sent_encoded = self.language_model.tokenizer(pole_tokens, return_tensors="pt",
                                                     padding=True).to(self.device)
-            print(sent_encoded.tokens())
+            # print(sent_encoded.tokens())
             # I retrieve the contextual embeddings for the encoded tokens
             # and average or concatenate them over the requested layers of the model.
 
@@ -164,7 +164,7 @@ class SemanticDimension:
         self.pos_score = np.tensordot(dimension_vector, self.positive_pole.cpu(), axes = 1)
         self.neg_score = np.tensordot(dimension_vector, self.negative_pole.cpu(), axes = 1)
 
-        print(self.pos_score)
-        print(self.neg_score)
+        # print(self.pos_score)
+        # print(self.neg_score)
 
         return None
