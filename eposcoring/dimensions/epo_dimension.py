@@ -99,14 +99,27 @@ class EPODimension(SemanticDimension):
         self,
         dimension_vector
         ):
-                    
-        U = self.gram_schmidt_orthogonalize()
-                        
-        self.transformation_matrix = np.matmul(U, U.T)
+        print(len(self.make_orthogonal_to))
+
+        if len(self.make_orthogonal_to) > 1:
+            U = self.gram_schmidt_orthogonalize()
+            self.transformation_matrix = np.matmul(U, U.T)
+            print(f"U: {U}")
+            print(f"transformation_matrix: {self.transformation_matrix}")
+            print(f"shape of transformation_matrix: {self.transformation_matrix.shape}")
+            print(f"shape of dimension_vector: {dimension_vector.shape}")
+            orth_complement = np.dot(self.transformation_matrix, dimension_vector.T)
+            # print(f"dimension_vector.T: {dimension_vector.T}")    
+            # print(f"orth_complement: {orth_complement}")
+            
+
+        else:
+            vector = np.array(self.make_orthogonal_to[0].semantic_dimension.dimension_vector.T)
+            u = vector / np.linalg.norm(vector)
+            orth_complement = np.dot(dimension_vector, u) * u
         
-        orth_complement = np.dot(self.transformation_matrix, dimension_vector.T)
         epo_vector_T = dimension_vector.T - orth_complement
-        
+
         return epo_vector_T
 
 
@@ -122,13 +135,16 @@ class EPODimension(SemanticDimension):
         
         basis_vectors = []
 
-        for semantic_dimension in self.make_orthogonal_to:
+        for dimension in self.make_orthogonal_to:
 
-            vector = semantic_dimension.semantic_dimension.dimension_vector.T
+            vector = dimension.semantic_dimension.dimension_vector.T
             basis_vectors.append(vector)
 
+        print(f"Length of basis_vectors: {len(basis_vectors)}")
+        print(f"Shape of basis_vectors[0]: {basis_vectors[0].shape}")
+        print(f"norm of basis_vectors[0]: {np.linalg.norm(basis_vectors[0])}")
         V = np.hstack(basis_vectors)
-
+        print("shape of V: ", V.shape)
         vec_len = V.shape[0]
         dim = V.shape[1]
 
@@ -164,5 +180,6 @@ class EPODimension(SemanticDimension):
             y_new = v - proj_v
             u_dim = y_new / np.linalg.norm(y_new)
             U = np.column_stack([U, u_dim])
-
+            
+        print("shape of U before return: ", U.shape)
         return U
