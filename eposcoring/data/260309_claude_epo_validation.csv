@@ -1,161 +1,241 @@
 id,set,set_label,sentence,"label_objection(0=no,1=claude,2=chatgpt,3=both)"
-1,1,Positive Financial Developments,"Revenue for the quarter reached $4.2 billion, surpassing analyst consensus by 8%."
-2,1,Positive Financial Developments,"Full-year earnings per share came in at $6.14, the highest in the company's history."
-3,1,Positive Financial Developments,"Gross margins expanded by 340 basis points year-over-year to 62.3%."
-4,1,Positive Financial Developments,"Next quarter's revenue is expected to climb between $4.5 billion and $4.7 billion."
-5,1,Positive Financial Developments,"Net income for the fiscal year totaled $1.8 billion, a 22% increase from the prior year."
-6,1,Positive Financial Developments,"Free cash flow generation was exceptionally strong at $980 million for the quarter."
-7,1,Positive Financial Developments,"The quarterly dividend has been raised by 15%, reflecting sustained confidence in future cash generation."
-8,1,Positive Financial Developments,"Return on equity improved to 24.6%, up from 19.1% a year ago."
-9,1,Positive Financial Developments,"Adjusted EBITDA for the period was $1.1 billion, representing a 31% margin."
-10,1,Positive Financial Developments,"International revenue now accounts for 43% of total sales, up from 36% last year."
-11,1,Positive Financial Developments,"Same-store sales growth came in at 6.8%, meaningfully ahead of the 4.2% recorded in the prior-year period."
-12,1,Positive Financial Developments,"The balance sheet remains exceptionally healthy, with net cash of $2.3 billion."
-13,1,Positive Financial Developments,"Subscription revenue grew 47% year-over-year and now represents the majority of total revenue."
-14,1,Positive Financial Developments,"Full-year guidance has been raised to reflect better-than-expected demand conditions."
-15,1,Positive Financial Developments,"Operating leverage was clearly evident this quarter, with operating income growing at nearly twice the rate of revenue."
-16,1,Positive Financial Developments,"The backlog stands at a record $7.6 billion, providing excellent visibility into future periods."
-17,1,Positive Financial Developments,"Total assets under management crossed the $100 billion threshold for the first time."
-18,1,Positive Financial Developments,"Diluted EPS of $1.87 exceeded the high end of the guidance range by $0.14."
-19,1,Positive Financial Developments,"Net revenue retention reached 118%, indicating strong expansion within the existing customer base."
-20,1,Positive Financial Developments,"Gross profit dollars grew by $340 million compared to the same quarter last year."
-21,1,Positive Financial Developments,"Cash and equivalents on hand total $3.1 billion, providing significant financial flexibility."
-22,1,Positive Financial Developments,"Annual recurring revenue surpassed the $2 billion mark, growing 38% on a constant-currency basis."
-23,1,Positive Financial Developments,"Average selling prices were meaningfully higher than anticipated, contributing to the margin outperformance."
-24,1,Positive Financial Developments,"The quarter represented the eighth consecutive period of double-digit revenue growth."
-25,1,Positive Financial Developments,"Total contract value of new bookings reached $1.2 billion, a new quarterly record."
-26,1,Positive Financial Developments,"Days sales outstanding improved by 11 days, reflecting stronger collections performance."
-27,1,Positive Financial Developments,"Cost of goods sold as a percentage of revenue declined to 37.8%, the lowest in five years."
-28,1,Positive Financial Developments,"Full-year free cash flow conversion is now expected to exceed 90% of net income."
-29,1,Positive Financial Developments,"The loan portfolio remains strong, with non-performing assets at just 0.4% of total loans."
-30,1,Positive Financial Developments,"Organic revenue growth of 9% exceeded the high end of the initial guidance range."
-31,1,Positive Financial Developments,"Inventory turnover improved to 8.2 times, up from 6.7 times in the prior year."
-32,1,Positive Financial Developments,"The tax rate came in favorably at 18.2%, contributing approximately $0.09 to earnings per share."
-33,1,Positive Financial Developments,"Total shareholder return over the past three years has outpaced the benchmark index by 2,300 basis points."
-34,1,Positive Financial Developments,"Premium revenue in the insurance segment grew at the fastest pace in over a decade."
-35,1,Positive Financial Developments,"Trailing twelve-month revenue now stands strong at $16.4 billion."
-36,1,Positive Financial Developments,"Our revised full-year EPS guidance of $7.20 to $7.40 represents growth of 18% at the midpoint."
-37,1,Positive Financial Developments,"The book-to-bill ratio stood at 1.4 for the third consecutive quarter."
-38,1,Positive Financial Developments,"Net promoter scores are at all-time highs, which historically correlate with strong forward revenue performance."
-39,1,Positive Financial Developments,"Diluted share count remained essentially stable, preserving per-share earnings momentum."
-40,1,Positive Financial Developments,"Return on invested capital improved for the fourth consecutive quarter, now comfortably above the cost of capital."
-41,2,Negative Financial Developments,"Revenue for the quarter fell short of expectations at $3.1 billion, missing consensus by approximately 6%."
-42,2,Negative Financial Developments,"Net income declined 18% year-over-year due to elevated input costs and unfavorable pricing dynamics."
-43,2,Negative Financial Developments,"Gross margins contracted by 280 basis points compared to the prior-year period."
-44,2,Negative Financial Developments,"Full-year revenue guidance has been revised downward to a range of $12.8 billion to $13.2 billion."
-45,2,Negative Financial Developments,"Adjusted EBITDA came in at $620 million, well below the $780 million that had been targeted."
-46,2,Negative Financial Developments,"Free cash flow turned negative for the first time in six years, reflecting a significant working capital build."
-47,2,Negative Financial Developments,"A net loss of $94 million was reported for the quarter."
-48,2,Negative Financial Developments,"Earnings per share of $0.43 fell $0.21 short of analyst expectations."
-49,2,Negative Financial Developments,"Same-store sales declined 3.4% in the period, the second consecutive quarter of negative comparable sales."
-50,2,Negative Financial Developments,"Operating expenses as a percentage of revenue rose to 71%, up from 64% in the prior year."
-51,2,Negative Financial Developments,"Total debt increased to $8.9 billion, resulting in a leverage ratio of 4.2 times EBITDA."
-52,2,Negative Financial Developments,"Annual recurring revenue growth decelerated to 12%, compared to 28% in the same quarter last year."
-53,2,Negative Financial Developments,"Net revenue retention fell to 92%, signaling that customers are spending less than in previous periods."
-54,2,Negative Financial Developments,"The backlog declined by $400 million sequentially, a concerning trend for near-term revenue visibility."
-55,2,Negative Financial Developments,"Foreign exchange headwinds reduced reported revenue by approximately $180 million in the quarter."
-56,2,Negative Financial Developments,"Customer churn reached 8.4%, the highest level recorded since the company's IPO."
-57,2,Negative Financial Developments,"Return on invested capital deteriorated to 7.2%, well below the cost of capital of 9.8%."
-58,2,Negative Financial Developments,"Total revenues were essentially flat year-over-year on a constant-currency basis, well-below long-term growth targets."
-59,2,Negative Financial Developments,"Write-downs totaling $340 million were recorded in the quarter, primarily in the real estate segment."
-60,2,Negative Financial Developments,"Days inventory outstanding ballooned to 94 days, the highest in the company's history."
-61,2,Negative Financial Developments,"Cash and equivalents declined by $1.2 billion during the quarter, largely due to unfavorable working capital movements."
-62,2,Negative Financial Developments,"Net new logos were 23% below the level delivered in the prior-year quarter."
-63,2,Negative Financial Developments,"The segment formerly responsible for 40% of operating income is now essentially breakeven."
-64,2,Negative Financial Developments,"Volume declines of 11% in the consumer segment were only partially offset by price increases."
-65,2,Negative Financial Developments,"Operating cash outflows for the period amounted to $212 million."
-66,2,Negative Financial Developments,"Customer acquisition costs rose 34% year-over-year while average contract values remained flat."
-67,2,Negative Financial Developments,"The reported loss from continuing operations was $1.1 billion, compared to income of $430 million a year ago."
-68,2,Negative Financial Developments,"Gross profit declined in absolute dollar terms for the first time in eleven quarters."
-69,2,Negative Financial Developments,"Full-year guidance has been withdrawn given the current level of macroeconomic uncertainty."
-70,2,Negative Financial Developments,"Average selling prices declined 9% year-over-year, pressuring both revenue and margins."
-71,2,Negative Financial Developments,"The insurance loss ratio deteriorated to 87%, far above the 72% target embedded in the underwriting model."
-72,2,Negative Financial Developments,"Book value per share eroded by $3.40 during the quarter."
-73,2,Negative Financial Developments,"Revenue concentration risk has increased, with the top three customers now representing 48% of total revenue."
-74,2,Negative Financial Developments,"The deferred revenue balance contracted, suggesting softening in forward demand."
-75,2,Negative Financial Developments,"The effective interest rate on floating-rate debt rose by 175 basis points, materially increasing annual interest expense."
-76,2,Negative Financial Developments,"Accounts receivable aging has deteriorated, with overdue balances up 40% from the prior quarter."
-77,2,Negative Financial Developments,"Diluted share count increased meaningfully following convertible note settlements, creating a headwind for per-share metrics."
-78,2,Negative Financial Developments,"Capital expenditures as a percentage of revenue have risen to levels that weigh substantially on free cash flow."
-79,2,Negative Financial Developments,"The tax rate came in at 29.6%, materially higher than the 22% previously guided to."
-80,2,Negative Financial Developments,"Total addressable market penetration remains below the projections made at the time of the initial public offering."
-81,3,Action / Activity / Agency,"The CEO confirmed plans to leave her position at the close of the current fiscal quarter.",0
-82,3,Action / Activity / Agency,"The acquisition of Thornbridge Technologies was completed in October, adding approximately 400 employees to headcount.",0
-83,3,Action / Activity / Agency,"The board authorized the initiation of an internal policy update process.",0
-84,3,Action / Activity / Agency,"Our engineering team shipped three major platform updates during the quarter.",0
-85,3,Action / Activity / Agency,"The company filed for regulatory approval in four new markets across Southeast Asia.",0
-86,3,Action / Activity / Agency,"Management initiated a comprehensive review of the company's global real estate footprint.",0
-87,3,Action / Activity / Agency,"A new long-term supply agreement was signed with the primary raw materials vendor.",0
-88,3,Action / Activity / Agency,"The CFO presented a revised capital allocation framework to the board in September.",0
-89,3,Action / Activity / Agency,"Operational onboarding steps were executed for all new enterprise accounts during the quarter.",0
-90,3,Action / Activity / Agency,"A settlement is pursued in the pending antitrust litigation.",1
-91,3,Action / Activity / Agency,"Management outlined plans for a strategic partnership with a cloud infrastructure provider last month.",0
-92,3,Action / Activity / Agency,"The sales force was reorganized into vertical-specific teams during the quarter.",0
-93,3,Action / Activity / Agency,"The newly appointed Chief People Officer held introductory meetings with leadership teams across the organization.",0
-94,3,Action / Activity / Agency,"Management rolled out a company-wide digital transformation program.",0
-95,3,Action / Activity / Agency,"The board declared a quarterly cash dividend payable to shareholders of record as of December 15th.",1
-96,3,Action / Activity / Agency,"A new enterprise resource planning system was deployed across all North American operations.",0
-97,3,Action / Activity / Agency,"The CEO met with key institutional investors during the quarter to discuss the company's long-term direction.",0
-98,3,Action / Activity / Agency,"Following the retirement of two board members, we look forward to searching for new independent directors with industry experience who will join us as we continue shaping the company’s future.",0
-99,3,Action / Activity / Agency,"The results of the annual third-party cybersecurity audit were voluntarily disclosed.",0
-100,3,Action / Activity / Agency,"A non-binding letter of intent will be signed with a potential acquiree in the logistics sector.",0
-101,3,Action / Activity / Agency,"Documentation was filed to protect three newly developed patents.",1
-102,3,Action / Activity / Agency,"The executive committee convened an off-site strategy session during the second month of the quarter.",0
-103,3,Action / Activity / Agency,"The company's credit facility was extended by two years, and a new syndicate member will be added.",1
-104,3,Action / Activity / Agency,"We plan to relaunch our brand identity across all customer-facing channels.",0
-105,3,Action / Activity / Agency,"An independent compensation consultant was engaged to review executive pay structures.",0
-106,3,Action / Activity / Agency,"The company will engage with environmental specialists before submitting its annual sustainability report to the relevant regulatory bodies.",0
-107,3,Action / Activity / Agency,"The company will promote the head of North American sales to Chief Revenue Officer.",0
-108,3,Action / Activity / Agency,"We launched three new regional distribution centers to gear up for anticipated demand.",1
-109,3,Action / Activity / Agency,"The board authorized management to explore a potential spin-off of the infrastructure division.",1
-110,3,Action / Activity / Agency,"We are planning to sign a memorandum of understanding with the municipal government.",0
-111,3,Action / Activity / Agency,"1,200 full-time employees were hired globally during the quarter.",1
-112,3,Action / Activity / Agency,"Our R&D team submitted a new drug candidate for Phase II clinical trial approval.",0
-113,3,Action / Activity / Agency,"The CEO will participate in any Senate subcommittee hearing on data privacy practices in the future.",1
-114,3,Action / Activity / Agency,"The company will refresh its go-to-market strategy following the conclusion of an extensive internal review.",1
-115,3,Action / Activity / Agency,"An independent special committee of the board was formed to evaluate the merger proposal.",1
-116,3,Action / Activity / Agency,"Management formally launched an apprenticeship program in partnership with local universities.",0
-117,3,Action / Activity / Agency,"The Chief Operating Officer assumed expanded responsibilities following a leadership restructuring.",1
-118,3,Action / Activity / Agency,"A detailed decarbonization roadmap extending through 2040 was published.",0
-119,3,Action / Activity / Agency,"$500 million in senior unsecured notes was issued to institutional investors.",0
-120,3,Action / Activity / Agency,"The board's nominating committee identified two candidates to fill the vacant independent director seats.",0
-121,4,Inaction / Inactivity / Missing Agency,"No changes were made to the company’s capital allocation framework during the quarter.",
-122,4,Inaction / Inactivity / Missing Agency,"The existing product roadmap remained unchanged throughout the reporting period.",
-123,4,Inaction / Inactivity / Missing Agency,"The company did not introduce any new geographic markets during the quarter.",
-124,4,Inaction / Inactivity / Missing Agency,"No adjustments were made to the previously communicated operating structure.",
-125,4,Inaction / Inactivity / Missing Agency,"The board did not consider any merger or acquisition proposals during the period.",
-126,4,Inaction / Inactivity / Missing Agency,"The organization maintained its current pricing structure without modification.",
-127,4,Inaction / Inactivity / Missing Agency,"No new strategic partnerships were formalized during the quarter.",
-128,4,Inaction / Inactivity / Missing Agency,"The company did not undertake any major restructuring initiatives during the period.",
-129,4,Inaction / Inactivity / Missing Agency,"The previously announced operational review concluded without any structural changes being implemented.",1
-130,4,Inaction / Inactivity / Missing Agency,"No revisions were made to the long-term planning assumptions used by management.",
-131,4,Inaction / Inactivity / Missing Agency,"The company did not add any new reporting segments during the quarter.",
-132,4,Inaction / Inactivity / Missing Agency,"The management team did not pursue additional financing arrangements during the period.",
-133,4,Inaction / Inactivity / Missing Agency,"No new share repurchase authorizations were introduced by the board.",
-134,4,Inaction / Inactivity / Missing Agency,"The previously announced market entry initiative remained in its preparatory phase during the quarter.",1
-135,4,Inaction / Inactivity / Missing Agency,"No updates were issued regarding the status of the ongoing internal review.",3
-136,4,Inaction / Inactivity / Missing Agency,"The company did not modify its existing supplier framework during the reporting period.",
-137,4,Inaction / Inactivity / Missing Agency,"No additional product categories were introduced into the portfolio during the quarter.",
-138,4,Inaction / Inactivity / Missing Agency,"The organization maintained its existing workforce structure without expansion or reduction.",
-139,4,Inaction / Inactivity / Missing Agency,"No changes were made to the composition of the executive leadership team during the period.",
-140,4,Inaction / Inactivity / Missing Agency,"The previously announced technology integration effort remained ongoing without milestone updates.",1
-141,4,Inaction / Inactivity / Missing Agency,"Management does not anticipate material changes to the company’s operating model in the near term.",
-142,4,Inaction / Inactivity / Missing Agency,"The company currently has no plans to enter additional international markets in the coming quarters.",
-143,4,Inaction / Inactivity / Missing Agency,"No revisions to the existing product roadmap are expected at this time.",
-144,4,Inaction / Inactivity / Missing Agency,"The board does not currently intend to modify the company’s dividend policy.",1
-145,4,Inaction / Inactivity / Missing Agency,"Management does not expect to pursue large-scale acquisitions in the near future.",
-146,4,Inaction / Inactivity / Missing Agency,"The company has not scheduled further updates on the previously announced review process.",3
-147,4,Inaction / Inactivity / Missing Agency,"No changes to the company’s reporting structure are planned for the upcoming fiscal year.",
-148,4,Inaction / Inactivity / Missing Agency,"Management does not anticipate adjustments to the current pricing architecture in the near term.",
-149,4,Inaction / Inactivity / Missing Agency,"The company has no immediate plans to alter its distribution model.",
-150,4,Inaction / Inactivity / Missing Agency,"No additional capital programs are currently under consideration.",
-151,4,Inaction / Inactivity / Missing Agency,"Management does not foresee introducing new product families in the coming quarters.",
-152,4,Inaction / Inactivity / Missing Agency,"The company has not identified a timeline for expanding its manufacturing footprint.",1
-153,4,Inaction / Inactivity / Missing Agency,"No modifications to the existing partnership framework are planned at this stage.",
-154,4,Inaction / Inactivity / Missing Agency,"The organization does not expect to revise its long-term strategic priorities in the near term.",
-155,4,Inaction / Inactivity / Missing Agency,"No further updates regarding the exploratory initiative are scheduled at this time.",1
-156,4,Inaction / Inactivity / Missing Agency,"Management has not committed to a timeline for the completion of the internal assessment.",3
-157,4,Inaction / Inactivity / Missing Agency,"The company does not anticipate revisiting its corporate structure in the near term.",
-158,4,Inaction / Inactivity / Missing Agency,"No new market entries are currently under evaluation by management.",
-159,4,Inaction / Inactivity / Missing Agency,"The board has not indicated plans to revisit the company’s governance structure.",
-160,4,Inaction / Inactivity / Missing Agency,"Management does not currently expect to implement additional operational changes.",
+1,1,Positive Substance,"Revenue for the quarter reached $4.2 billion, surpassing analyst consensus by 8%."
+2,1,Positive Substance,"Full-year earnings per share came in at $6.14, the highest in the company's history."
+3,1,Positive Substance,"Gross margins expanded by 340 basis points year-over-year to 62.3%."
+4,1,Positive Substance,"Next quarter's revenue is expected to climb between $4.5 billion and $4.7 billion."
+5,1,Positive Substance,"Net income for the fiscal year totaled $1.8 billion, a 22% increase from the prior year."
+6,1,Positive Substance,"Free cash flow generation was exceptionally strong at $980 million for the quarter."
+7,1,Positive Substance,"The quarterly dividend has been raised by 15%, reflecting sustained confidence in future cash generation."
+8,1,Positive Substance,"Return on equity improved to 24.6%, up from 19.1% a year ago."
+9,1,Positive Substance,"Adjusted EBITDA for the period was $1.1 billion, representing a 31% margin."
+10,1,Positive Substance,"International revenue now accounts for 43% of total sales, up from 36% last year."
+11,1,Positive Substance,"Same-store sales growth came in at 6.8%, meaningfully ahead of the 4.2% recorded in the prior-year period."
+12,1,Positive Substance,"The balance sheet remains exceptionally healthy, with net cash of $2.3 billion."
+13,1,Positive Substance,"Subscription revenue grew 47% year-over-year and now represents the majority of total revenue."
+14,1,Positive Substance,"Full-year guidance has been raised to reflect better-than-expected demand conditions."
+15,1,Positive Substance,"Operating leverage was clearly evident this quarter, with operating income growing at nearly twice the rate of revenue."
+16,1,Positive Substance,"The backlog stands at a record $7.6 billion, providing excellent visibility into future periods."
+17,1,Positive Substance,"Total assets under management crossed the $100 billion threshold for the first time."
+18,1,Positive Substance,"Diluted EPS of $1.87 exceeded the high end of the guidance range by $0.14."
+19,1,Positive Substance,"Net revenue retention reached 118%, indicating strong expansion within the existing customer base."
+20,1,Positive Substance,"Gross profit dollars grew by $340 million compared to the same quarter last year."
+21,1,Positive Substance,"Cash and equivalents on hand total $3.1 billion, providing significant financial flexibility."
+22,1,Positive Substance,"Annual recurring revenue surpassed the $2 billion mark, growing 38% on a constant-currency basis."
+23,1,Positive Substance,"Average selling prices were meaningfully higher than anticipated, contributing to the margin outperformance."
+24,1,Positive Substance,"The quarter represented the eighth consecutive period of double-digit revenue growth."
+25,1,Positive Substance,"Total contract value of new bookings reached $1.2 billion, a new quarterly record."
+26,1,Positive Substance,"Days sales outstanding improved by 11 days, reflecting stronger collections performance."
+27,1,Positive Substance,"Cost of goods sold as a percentage of revenue declined to 37.8%, the lowest in five years."
+28,1,Positive Substance,"Full-year free cash flow conversion is now expected to exceed 90% of net income."
+29,1,Positive Substance,"The loan portfolio remains strong, with non-performing assets at just 0.4% of total loans."
+30,1,Positive Substance,"Organic revenue growth of 9% exceeded the high end of the initial guidance range."
+31,1,Positive Substance,"Inventory turnover improved to 8.2 times, up from 6.7 times in the prior year."
+32,1,Positive Substance,"The tax rate came in favorably at 18.2%, contributing approximately $0.09 to earnings per share."
+33,1,Positive Substance,"Total shareholder return over the past three years has outpaced the benchmark index by 2,300 basis points."
+34,1,Positive Substance,"Premium revenue in the insurance segment grew at the fastest pace in over a decade."
+35,1,Positive Substance,"Trailing twelve-month revenue now stands strong at $16.4 billion."
+36,1,Positive Substance,"Our revised full-year EPS guidance of $7.20 to $7.40 represents growth of 18% at the midpoint."
+37,1,Positive Substance,"The book-to-bill ratio stood at 1.4 for the third consecutive quarter."
+38,1,Positive Substance,"Net promoter scores are at all-time highs, which historically correlate with strong forward revenue performance."
+39,1,Positive Substance,"Diluted share count remained essentially stable, preserving per-share earnings momentum."
+40,1,Positive Substance,"Return on invested capital improved for the fourth consecutive quarter, now comfortably above the cost of capital."
+41,2,Negative Substance,"Revenue for the quarter fell short of expectations at $3.1 billion, missing consensus by approximately 6%."
+42,2,Negative Substance,"Net income declined 18% year-over-year due to elevated input costs and unfavorable pricing dynamics."
+43,2,Negative Substance,"Gross margins contracted by 280 basis points compared to the prior-year period."
+44,2,Negative Substance,"Full-year revenue guidance has been revised downward to a range of $12.8 billion to $13.2 billion."
+45,2,Negative Substance,"Adjusted EBITDA came in at $620 million, well below the $780 million that had been targeted."
+46,2,Negative Substance,"Free cash flow turned negative for the first time in six years, reflecting a significant working capital build."
+47,2,Negative Substance,"A net loss of $94 million was reported for the quarter."
+48,2,Negative Substance,"Earnings per share of $0.43 fell $0.21 short of analyst expectations."
+49,2,Negative Substance,"Same-store sales declined 3.4% in the period, the second consecutive quarter of negative comparable sales."
+50,2,Negative Substance,"Operating expenses as a percentage of revenue rose to 71%, up from 64% in the prior year."
+51,2,Negative Substance,"Total debt increased to $8.9 billion, resulting in a leverage ratio of 4.2 times EBITDA."
+52,2,Negative Substance,"Annual recurring revenue growth decelerated to 12%, compared to 28% in the same quarter last year."
+53,2,Negative Substance,"Net revenue retention fell to 92%, signaling that customers are spending less than in previous periods."
+54,2,Negative Substance,"The backlog declined by $400 million sequentially, a concerning trend for near-term revenue visibility."
+55,2,Negative Substance,"Foreign exchange headwinds reduced reported revenue by approximately $180 million in the quarter."
+56,2,Negative Substance,"Customer churn reached 8.4%, the highest level recorded since the company's IPO."
+57,2,Negative Substance,"Return on invested capital deteriorated to 7.2%, well below the cost of capital of 9.8%."
+58,2,Negative Substance,"Total revenues were essentially flat year-over-year on a constant-currency basis, well-below long-term growth targets."
+59,2,Negative Substance,"Write-downs totaling $340 million were recorded in the quarter, primarily in the real estate segment."
+60,2,Negative Substance,"Days inventory outstanding ballooned to 94 days, the highest in the company's history."
+61,2,Negative Substance,"Cash and equivalents declined by $1.2 billion during the quarter, largely due to unfavorable working capital movements."
+62,2,Negative Substance,"Net new logos were 23% below the level delivered in the prior-year quarter."
+63,2,Negative Substance,"The segment formerly responsible for 40% of operating income is now essentially breakeven."
+64,2,Negative Substance,"Volume declines of 11% in the consumer segment were only partially offset by price increases."
+65,2,Negative Substance,"Operating cash outflows for the period amounted to $212 million."
+66,2,Negative Substance,"Customer acquisition costs rose 34% year-over-year while average contract values remained flat."
+67,2,Negative Substance,"The reported loss from continuing operations was $1.1 billion, compared to income of $430 million a year ago."
+68,2,Negative Substance,"Gross profit declined in absolute dollar terms for the first time in eleven quarters."
+69,2,Negative Substance,"Full-year guidance has been withdrawn given the current level of macroeconomic uncertainty."
+70,2,Negative Substance,"Average selling prices declined 9% year-over-year, pressuring both revenue and margins."
+71,2,Negative Substance,"The insurance loss ratio deteriorated to 87%, far above the 72% target embedded in the underwriting model."
+72,2,Negative Substance,"Book value per share eroded by $3.40 during the quarter."
+73,2,Negative Substance,"Revenue concentration risk has increased, with the top three customers now representing 48% of total revenue."
+74,2,Negative Substance,"The deferred revenue balance contracted, suggesting softening in forward demand."
+75,2,Negative Substance,"The effective interest rate on floating-rate debt rose by 175 basis points, materially increasing annual interest expense."
+76,2,Negative Substance,"Accounts receivable aging has deteriorated, with overdue balances up 40% from the prior quarter."
+77,2,Negative Substance,"Diluted share count increased meaningfully following convertible note settlements, creating a headwind for per-share metrics."
+78,2,Negative Substance,"Capital expenditures as a percentage of revenue have risen to levels that weigh substantially on free cash flow."
+79,2,Negative Substance,"The tax rate came in at 29.6%, materially higher than the 22% previously guided to."
+80,2,Negative Substance,"Total addressable market penetration remains below the projections made at the time of the initial public offering."
+81,3,Agency,"The CEO confirmed plans to leave her position at the close of the current fiscal quarter.",0
+82,3,Agency,"The acquisition of Thornbridge Technologies was completed in October, adding approximately 400 employees to headcount.",0
+83,3,Agency,"The board authorized the initiation of an internal policy update process.",0
+84,3,Agency,"Our engineering team shipped three major platform updates during the quarter.",0
+85,3,Agency,"The company filed for regulatory approval in four new markets across Southeast Asia.",0
+86,3,Agency,"Management initiated a comprehensive review of the company's global real estate footprint.",0
+87,3,Agency,"A new long-term supply agreement was signed with the primary raw materials vendor.",0
+88,3,Agency,"The CFO presented a revised capital allocation framework to the board in September.",0
+89,3,Agency,"Operational onboarding steps were executed for all new enterprise accounts during the quarter.",0
+90,3,Agency,"A settlement is pursued in the pending antitrust litigation.",1
+91,3,Agency,"Management outlined plans for a strategic partnership with a cloud infrastructure provider last month.",0
+92,3,Agency,"The sales force was reorganized into vertical-specific teams during the quarter.",0
+93,3,Agency,"The newly appointed Chief People Officer held introductory meetings with leadership teams across the organization.",0
+94,3,Agency,"Management rolled out a company-wide digital transformation program.",0
+95,3,Agency,"The board declared a quarterly cash dividend payable to shareholders of record as of December 15th.",1
+96,3,Agency,"A new enterprise resource planning system was deployed across all North American operations.",0
+97,3,Agency,"The CEO met with key institutional investors during the quarter to discuss the company's long-term direction.",0
+98,3,Agency,"Following the retirement of two board members, we look forward to searching for new independent directors with industry experience who will join us as we continue shaping the company’s future.",0
+99,3,Agency,"The results of the annual third-party cybersecurity audit were voluntarily disclosed.",0
+100,3,Agency,"A non-binding letter of intent will be signed with a potential acquiree in the logistics sector.",0
+101,3,Agency,"Documentation was filed to protect three newly developed patents.",1
+102,3,Agency,"The executive committee convened an off-site strategy session during the second month of the quarter.",0
+103,3,Agency,"The company's credit facility was extended by two years, and a new syndicate member will be added.",1
+104,3,Agency,"We plan to relaunch our brand identity across all customer-facing channels.",0
+105,3,Agency,"An independent compensation consultant was engaged to review executive pay structures.",0
+106,3,Agency,"The company will engage with environmental specialists before submitting its annual sustainability report to the relevant regulatory bodies.",0
+107,3,Agency,"The company will promote the head of North American sales to Chief Revenue Officer.",0
+108,3,Agency,"We launched three new regional distribution centers to gear up for anticipated demand.",1
+109,3,Agency,"The board authorized management to explore a potential spin-off of the infrastructure division.",1
+110,3,Agency,"We are planning to sign a memorandum of understanding with the municipal government.",0
+111,3,Agency,"1,200 full-time employees were hired globally during the quarter.",1
+112,3,Agency,"Our R&D team submitted a new drug candidate for Phase II clinical trial approval.",0
+113,3,Agency,"The CEO will participate in any Senate subcommittee hearing on data privacy practices in the future.",1
+114,3,Agency,"The company will refresh its go-to-market strategy following the conclusion of an extensive internal review.",1
+115,3,Agency,"An independent special committee of the board was formed to evaluate the merger proposal.",1
+116,3,Agency,"Management formally launched an apprenticeship program in partnership with local universities.",0
+117,3,Agency,"The Chief Operating Officer assumed expanded responsibilities following a leadership restructuring.",1
+118,3,Agency,"A detailed decarbonization roadmap extending through 2040 was published.",0
+119,3,Agency,"$500 million in senior unsecured notes was issued to institutional investors.",0
+120,3,Agency,"The board's nominating committee identified two candidates to fill the vacant independent director seats.",0
+121,4,Inaction,"No changes were made to the company’s capital allocation framework during the quarter.",
+122,4,Inaction,"The existing product roadmap remained unchanged throughout the reporting period.",
+123,4,Inaction,"The company did not introduce any new geographic markets during the quarter.",
+124,4,Inaction,"No adjustments were made to the previously communicated operating structure.",
+125,4,Inaction,"The board did not consider any merger or acquisition proposals during the period.",
+126,4,Inaction,"The organization maintained its current pricing structure without modification.",
+127,4,Inaction,"No new strategic partnerships were formalized during the quarter.",
+128,4,Inaction,"The company did not undertake any major restructuring initiatives during the period.",
+129,4,Inaction,"The previously announced operational review concluded without any structural changes being implemented.",1
+130,4,Inaction,"No revisions were made to the long-term planning assumptions used by management.",
+131,4,Inaction,"The company did not add any new reporting segments during the quarter.",
+132,4,Inaction,"The management team did not pursue additional financing arrangements during the period.",
+133,4,Inaction,"No new share repurchase authorizations were introduced by the board.",
+134,4,Inaction,"The previously announced market entry initiative remained in its preparatory phase during the quarter.",1
+135,4,Inaction,"No updates were issued regarding the status of the ongoing internal review.",3
+136,4,Inaction,"The company did not modify its existing supplier framework during the reporting period.",
+137,4,Inaction,"No additional product categories were introduced into the portfolio during the quarter.",
+138,4,Inaction,"The organization maintained its existing workforce structure without expansion or reduction.",
+139,4,Inaction,"No changes were made to the composition of the executive leadership team during the period.",
+140,4,Inaction,"The previously announced technology integration effort remained ongoing without milestone updates.",1
+141,4,Inaction,"Management does not anticipate material changes to the company’s operating model in the near term.",
+142,4,Inaction,"The company currently has no plans to enter additional international markets in the coming quarters.",
+143,4,Inaction,"No revisions to the existing product roadmap are expected at this time.",
+144,4,Inaction,"The board does not currently intend to modify the company’s dividend policy.",1
+145,4,Inaction,"Management does not expect to pursue large-scale acquisitions in the near future.",
+146,4,Inaction,"The company has not scheduled further updates on the previously announced review process.",3
+147,4,Inaction,"No changes to the company’s reporting structure are planned for the upcoming fiscal year.",
+148,4,Inaction,"Management does not anticipate adjustments to the current pricing architecture in the near term.",
+149,4,Inaction,"The company has no immediate plans to alter its distribution model.",
+150,4,Inaction,"No additional capital programs are currently under consideration.",
+151,4,Inaction,"Management does not foresee introducing new product families in the coming quarters.",
+152,4,Inaction,"The company has not identified a timeline for expanding its manufacturing footprint.",1
+153,4,Inaction,"No modifications to the existing partnership framework are planned at this stage.",
+154,4,Inaction,"The organization does not expect to revise its long-term strategic priorities in the near term.",
+155,4,Inaction,"No further updates regarding the exploratory initiative are scheduled at this time.",1
+156,4,Inaction,"Management has not committed to a timeline for the completion of the internal assessment.",3
+157,4,Inaction,"The company does not anticipate revisiting its corporate structure in the near term.",
+158,4,Inaction,"No new market entries are currently under evaluation by management.",
+159,4,Inaction,"The board has not indicated plans to revisit the company’s governance structure.",
+160,4,Inaction,"Management does not currently expect to implement additional operational changes.",
+161,5,Confidence,"We remain confident in the overall direction of the business as we look ahead.",
+162,5,Confidence,"We believe the fundamentals underpinning our business remain sound.",
+163,5,Confidence,"We are pleased with how the organization is positioned at this stage.",
+164,5,Confidence,"There is a strong sense of optimism across the leadership team regarding the company’s long-term prospects.",
+165,5,Confidence,"We feel very good about where the company stands today.",
+166,5,Confidence,"The tone across the organization remains constructive and forward-looking.",
+167,5,Confidence,"We remain upbeat about the opportunities that lie ahead.",
+168,5,Confidence,"There is genuine excitement within the organization about what lies ahead.",
+169,5,Confidence,"Management maintains a high level of confidence in the company’s positioning.",
+170,5,Confidence,"The leadership team remains optimistic about the company’s trajectory.",
+171,5,Confidence,"We feel the company is in a good place as we enter the next phase.",
+172,5,Confidence,"The energy across our global workforce remains high.",
+173,5,Confidence,"We are comfortable with the overall direction of the company at this point in time.",
+174,5,Confidence,"There is a deep sense of purpose across the organization as we look forward.",
+175,5,Confidence,"We remain very positive about the company’s long-term narrative.",
+176,5,Confidence,"Our people continue to demonstrate remarkable resilience and commitment.",
+177,5,Confidence,"There is a clear sense of encouragement across the leadership team.",
+178,5,Confidence,"We remain pleased with the overall context in which we are operating.",
+179,5,Confidence,"The organization maintains a positive outlook toward the future.",
+180,5,Confidence,"Management remains confident in the long-term potential of the company.",
+181,5,Confidence,"We continue to view the company’s positioning in a positive light.",
+182,5,Confidence,"The broader sentiment within the company remains optimistic.",
+183,5,Confidence,"We feel encouraged by the overall backdrop surrounding our industry.",
+184,5,Confidence,"Management remains comfortable with the company’s current position.",
+185,5,Confidence,"There is continued confidence across the organization as we think about the future.",
+186,5,Confidence,"The leadership team remains pleased with the company’s general positioning.",
+187,5,Confidence,"We remain constructive in how we think about the company’s long-term direction.",
+188,5,Confidence,"The overall tone within the organization remains positive.",
+189,5,Confidence,"We feel fortunate to operate in a space that continues to feels dynamic and full of potential.",
+190,5,Confidence,"We remain encouraged by the broader context surrounding the business.",
+191,5,Confidence,"There is a strong sense of positivity within the leadership group.",
+192,5,Confidence,"The company’s long-term outlook continues to feel encouraging.",
+193,5,Confidence,"The passion and dedication we see across our teams continues to be inspiring.",
+194,5,Confidence,"Management maintains a constructive view of the company’s prospects.",
+195,5,Confidence,"The leadership team remains confident as we look toward the future.",
+196,5,Confidence,"The spirit across the organization remains as strong as ever.",
+197,5,Confidence,"There continues to be a high level of optimism across the organization.",
+198,5,Confidence,"Management maintains a positive perspective on the company’s path forward.",
+199,5,Confidence,"We remain encouraged about the company’s broader outlook.",
+200,5,Confidence,"The overall sentiment across the company continues to be constructive.",
+201,6,Concern,"Management remains uneasy about the broader environment in which the company exists.",
+202,6,Concern,"There is a noticeable degree of uncertainty surrounding the company’s longer-term outlook.",
+203,6,Concern,"The tone across the leadership team remains cautious at this stage.",
+204,6,Concern,"We continue to feel uneasy about the general backdrop surrounding the business.",
+205,6,Concern,"Management maintains a guarded view regarding the company’s broader positioning.",
+206,6,Concern,"The overall sentiment within the organization remains somewhat apprehensive.",
+207,6,Concern,"There is a lingering sense of concern about how conditions may evolve.",
+208,6,Concern,"We remain wary about our current market environment.",
+209,6,Concern,"Management continues to express reservations about the company’s near-term outlook.",
+210,6,Concern,"The leadership team remains uneasy about the broader industry context.",
+211,6,Concern,"There is a persistent sense of caution across the organization.",
+212,6,Concern,"The overall mood within the company remains somewhat tense.",
+213,6,Concern,"Senior management feels uncertain about how the broader environment may unfold.",
+214,6,Concern,"There is a prevailing sense of hesitation when considering the company’s trajectory.",
+215,6,Concern,"The leadership group remains concerned about the surrounding context.",
+216,6,Concern,"The prevailing mood within the organization is one of subdued expectations rather than confidence.",
+217,6,Concern,"Management remains uncomfortable with the level of uncertainty present in the environment.",
+218,6,Concern,"The last couple of months have been marked by a lack of confidence across the leadership team.",
+219,6,Concern,"The overall tone within the organization remains cautious and restrained.",
+220,6,Concern,"Senior management expresses concern regarding the company’s positioning.",
+221,6,Concern,"The sentiment across the company remains fragile.",
+222,6,Concern,"A degree of disquiet continues to color how management views the current landscape.",
+223,6,Concern,"Management remains doubtful about the predictability of the environment.",
+224,6,Concern,"The leadership team harbors reservations about the durability of current market dynamics.",
+225,6,Concern,"There is a persistent atmosphere of caution within the organization.",
+226,6,Concern,"The company’s outlook continues to feel uncertain from management’s perspective.",
+227,6,Concern,"Management maintains a skeptical view of the broader landscape.",
+228,6,Concern,"The internal atmosphere continues to reflect a degree of nervousness about the road ahead.",
+229,6,Concern,"There is a continuing sense of apprehension regarding future developments.",
+230,6,Concern,"The general disposition within the leadership team skews toward discomfort rather than reassurance.",
+231,6,Concern,"The leadership team remains worried about the broader economic conditions.",
+232,6,Concern,"There is a noticeable sense of vulnerability within the organization.",
+233,6,Concern,"The general sentiment across the company remains unsettled.",
+234,6,Concern,"Management finds little reassurance in the conditions currently surrounding the business.",
+235,6,Concern,"There is a lingering sense of pessimism regarding the broader outlook.",
+236,6,Concern,"A degree of unease persists among senior leaders when considering the regulatory environment ahead.",
+237,6,Concern,"A mood of concern about the near-term industry dynamics remains broadly felt across the company.",
+238,6,Concern,"Management views the trajectory of consumer demand with lingering apprehension.",
+239,6,Concern,"The sentiment surrounding the company remains cautious and uncertain.",
+240,6,Concern,"There remains a noticeable lack of conviction regarding the broader outlook.",
