@@ -88,154 +88,154 @@ id,set,set_label,sentence
 87,3,Agency,"A new long-term supply agreement was signed with the primary raw materials vendor."
 88,3,Agency,"The CFO presented a revised capital allocation framework to the board in September."
 89,3,Agency,"Operational onboarding steps were executed for all new enterprise accounts during the quarter."
-90,3,Agency,"The company is pursuing a resolution of an outstanding legal proceeding through established dispute mechanisms.
+90,3,Agency,"The company is pursuing a resolution of an outstanding legal proceeding through established dispute mechanisms."
 91,3,Agency,"Management outlined plans for a strategic partnership with a cloud infrastructure provider last month."
 92,3,Agency,"The sales force was reorganized into vertical-specific teams during the quarter."
 93,3,Agency,"The newly appointed Chief People Officer held introductory meetings with leadership teams across the organization."
 94,3,Agency,"Management rolled out a company-wide digital transformation program."
-95,3,Agency,"The company completed its annual vendor contract renewal process during the quarter.
+95,3,Agency,"The company completed its annual vendor contract renewal process during the quarter."
 96,3,Agency,"A new enterprise resource planning system was deployed across all North American operations."
 97,3,Agency,"The CEO met with key institutional investors during the quarter to discuss the company's long-term direction."
 98,3,Agency,"Following the retirement of two board members, we look forward to searching for new independent directors with industry experience who will join us as we continue shaping the company’s future."
 99,3,Agency,"The results of the annual third-party cybersecurity audit were voluntarily disclosed."
 100,3,Agency,"A non-binding letter of intent will be signed with a potential acquiree in the logistics sector."
-101,3,Agency,"The company submitted documentation for three newly developed inventions as part of its standard intellectual property management process.
+101,3,Agency,"The company submitted documentation for three newly developed inventions as part of its standard intellectual property management process."
 102,3,Agency,"The executive committee convened an off-site strategy session during the second month of the quarter."
-103,3,Agency,"The company's credit facility terms were reviewed and updated during the quarter.
+103,3,Agency,"The company's credit facility terms were reviewed and updated during the quarter."
 104,3,Agency,"We plan to relaunch our brand identity across all customer-facing channels."
 105,3,Agency,"An independent compensation consultant was engaged to review executive pay structures."
 106,3,Agency,"The company will engage with environmental specialists before submitting its annual sustainability report to the relevant regulatory bodies."
 107,3,Agency,"The company will promote the head of North American sales to Chief Revenue Officer."
-108,3,Agency,"The company completed its annual credit facility review during the quarter.
-109,3,Agency,"The board authorized management to explore a potential spin-off of the infrastructure division.
+108,3,Agency,"The company completed its annual credit facility review during the quarter."
+109,3,Agency,"The board authorized management to explore a potential spin-off of the infrastructure division."
 110,3,Agency,"We are planning to sign a memorandum of understanding with the municipal government."
-111,3,Agency,"The company's global headcount increased during the quarter in line with operational requirements.
+111,3,Agency,"The company's global headcount increased during the quarter in line with operational requirements."
 112,3,Agency,"Our R&D team submitted a new drug candidate for Phase II clinical trial approval."
-113,3,Agency,"The CEO will participate in any Senate subcommittee hearing on data privacy practices in the future.
-114,3,Agency,"The company will refresh its go-to-market strategy following the conclusion of an extensive internal review.
-115,3,Agency,"An independent special committee of the board was formed to evaluate the merger proposal.
+113,3,Agency,"The CEO will participate in any Senate subcommittee hearing on data privacy practices in the future."
+114,3,Agency,"The company will refresh its go-to-market strategy following the conclusion of an extensive internal review."
+115,3,Agency,"An independent special committee of the board was formed to evaluate the merger proposal."
 116,3,Agency,"Management formally launched an apprenticeship program in partnership with local universities."
-117,3,Agency,"The Chief Operating Officer assumed expanded responsibilities following a leadership restructuring.
+117,3,Agency,"The Chief Operating Officer assumed expanded responsibilities following a leadership restructuring."
 118,3,Agency,"A detailed decarbonization roadmap extending through 2040 was published."
 119,3,Agency,"$500 million in senior unsecured notes was issued to institutional investors."
 120,3,Agency,"The board's nominating committee identified two candidates to fill the vacant independent director seats."
-121,4,Inaction,"No changes were made to the company’s capital allocation framework during the quarter.
-122,4,Inaction,"The operational review remained without updates during the quarter.
-123,4,Inaction,"The company did not introduce any new geographic markets during the quarter.
-124,4,Inaction,"No adjustments were made to the previously communicated operating structure.
-125,4,Inaction,"The board did not consider any merger or acquisition proposals during the period.
-126,4,Inaction,"The organization maintained its current pricing structure without modification.
-127,4,Inaction,"No new strategic partnerships were formalized during the quarter.
-128,4,Inaction,"The company did not undertake any major restructuring initiatives during the period.
-129,4,Inaction,"The strategic planning cycle remained without change during the reporting period.
-130,4,Inaction,"No revisions were made to the long-term planning assumptions used by management.
-131,4,Inaction,"The company did not add any new reporting segments during the quarter.
-132,4,Inaction,"The management team did not pursue additional financing arrangements during the period.
-133,4,Inaction,"No new share repurchase authorizations were introduced by the board.
-134,4,Inaction,"The market entry initiative remained in its preparatory phase during the quarter.
-135,4,Inaction,"No updates were issued regarding the internal review during the quarter.
-136,4,Inaction,"The company did not modify its existing supplier framework during the reporting period.
-137,4,Inaction,"No additional product categories were introduced into the portfolio during the quarter.
-138,4,Inaction,"The organization maintained its existing workforce structure without expansion or reduction.
-139,4,Inaction,"No changes were made to the composition of the executive leadership team during the period.
-140,4,Inaction,"The technology integration effort saw no developments during the quarter.
-141,4,Inaction,"Management does not anticipate material changes to the company’s operating model in the near term.
-142,4,Inaction,"The company currently has no plans to enter additional international markets in the coming quarters.
-143,4,Inaction,"No revisions to the existing product roadmap are expected at this time.
-144,4,Inaction,"No changes to the company's capital return framework were discussed during the quarter.
-145,4,Inaction,"Management does not expect to pursue large-scale acquisitions in the near future.
-146,4,Inaction,"The review process saw no scheduled updates during the quarter.
-147,4,Inaction,"No changes to the company’s reporting structure are planned for the upcoming fiscal year.
-148,4,Inaction,"Management does not anticipate adjustments to the current pricing architecture in the near term.
-149,4,Inaction,"The company has no immediate plans to alter its distribution model.
-150,4,Inaction,"No additional capital programs are currently under consideration.
-151,4,Inaction,"Management does not foresee introducing new product families in the coming quarters.
-152,4,Inaction,"The manufacturing footprint saw no changes during the quarter.
-153,4,Inaction,"No modifications to the existing partnership framework are planned at this stage.
-154,4,Inaction,"The organization does not expect to revise its long-term strategic priorities in the near term.
-155,4,Inaction,"The exploratory initiative saw no developments during the quarter.
-156,4,Inaction,"The internal assessment saw no developments during the quarter.
-157,4,Inaction,"The company does not anticipate revisiting its corporate structure in the near term.
-158,4,Inaction,"No new market entries are currently under evaluation by management.
-159,4,Inaction,"The board has not indicated plans to revisit the company’s governance structure.
-160,4,Inaction,"Management does not currently expect to implement additional operational changes.
-161,5,Confidence,"We remain confident in the overall direction of the business as we look ahead.
-162,5,Confidence,"We believe the fundamentals underpinning our business remain sound.
-163,5,Confidence,"We are pleased with how the organization is positioned at this stage.
-164,5,Confidence,"There is a strong sense of optimism across the leadership team regarding the company’s long-term prospects.
-165,5,Confidence,"We feel very good about where the company stands today.
-166,5,Confidence,"The tone across the organization remains constructive and forward-looking.
-167,5,Confidence,"We remain upbeat about the opportunities that lie ahead.
-168,5,Confidence,"There is genuine excitement within the organization about what lies ahead.
-169,5,Confidence,"Management maintains a high level of confidence in the company’s positioning.
-170,5,Confidence,"The leadership team remains optimistic about the company’s trajectory.
-171,5,Confidence,"We feel the company is in a good place as we enter the next phase.
-172,5,Confidence,"The energy across our global workforce remains high.
-173,5,Confidence,"We are comfortable with the overall direction of the company at this point in time.
-174,5,Confidence,"There is a deep sense of purpose across the organization as we look forward.
-175,5,Confidence,"We remain very positive about the company’s long-term narrative.
-176,5,Confidence,"Our people continue to demonstrate remarkable resilience and commitment.
-177,5,Confidence,"There is a clear sense of encouragement across the leadership team.
-178,5,Confidence,"We remain pleased with the overall context in which we are operating.
-179,5,Confidence,"The organization maintains a positive outlook toward the future.
-180,5,Confidence,"Management remains confident in the long-term potential of the company.
-181,5,Confidence,"We continue to view the company’s positioning in a positive light.
-182,5,Confidence,"The broader sentiment within the company remains optimistic.
-183,5,Confidence,"We feel encouraged by the overall backdrop surrounding our industry.
-184,5,Confidence,"Management remains comfortable with the company’s current position.
-185,5,Confidence,"There is continued confidence across the organization as we think about the future.
-186,5,Confidence,"The leadership team remains pleased with the company’s general positioning.
-187,5,Confidence,"We remain constructive in how we think about the company’s long-term direction.
-188,5,Confidence,"The overall tone within the organization remains positive.
-189,5,Confidence,"We feel fortunate to operate in a space that continues to feels dynamic and full of potential.
-190,5,Confidence,"We remain encouraged by the broader context surrounding the business.
-191,5,Confidence,"There is a strong sense of positivity within the leadership group.
-192,5,Confidence,"The company’s long-term outlook continues to feel encouraging.
-193,5,Confidence,"The passion and dedication we see across our teams continues to be inspiring.
-194,5,Confidence,"Management maintains a constructive view of the company’s prospects.
-195,5,Confidence,"The leadership team remains confident as we look toward the future.
-196,5,Confidence,"The spirit across the organization remains as strong as ever.
-197,5,Confidence,"There continues to be a high level of optimism across the organization.
-198,5,Confidence,"Management maintains a positive perspective on the company’s path forward.
-199,5,Confidence,"We remain encouraged about the company’s broader outlook.
-200,5,Confidence,"The overall sentiment across the company continues to be constructive.
-201,6,Concern,"Management remains uneasy about the broader environment in which the company exists.
-202,6,Concern,"There is a noticeable degree of uncertainty surrounding the company’s longer-term outlook.
-203,6,Concern,"The tone across the leadership team remains cautious at this stage.
-204,6,Concern,"We continue to feel uneasy about the general backdrop surrounding the business.
-205,6,Concern,"Management maintains a guarded view regarding the company’s broader positioning.
-206,6,Concern,"The overall sentiment within the organization remains somewhat apprehensive.
-207,6,Concern,"There is a lingering sense of concern about how conditions may evolve.
-208,6,Concern,"We remain wary about our current market environment.
-209,6,Concern,"Management continues to express reservations about the company’s near-term outlook.
-210,6,Concern,"The leadership team remains uneasy about the broader industry context.
-211,6,Concern,"There is a persistent sense of caution across the organization.
-212,6,Concern,"The overall mood within the company remains somewhat tense.
-213,6,Concern,"Senior management feels uncertain about how the broader environment may unfold.
-214,6,Concern,"There is a prevailing sense of hesitation when considering the company’s trajectory.
-215,6,Concern,"The leadership group remains concerned about the surrounding context.
-216,6,Concern,"The prevailing mood within the organization is one of subdued expectations rather than confidence.
-217,6,Concern,"Management remains uncomfortable with the level of uncertainty present in the environment.
-218,6,Concern,"The last couple of months have been marked by a lack of confidence across the leadership team.
-219,6,Concern,"The overall tone within the organization remains cautious and restrained.
-220,6,Concern,"Senior management expresses concern regarding the company’s positioning.
-221,6,Concern,"The sentiment across the company remains fragile.
-222,6,Concern,"A degree of disquiet continues to color how management views the current landscape.
-223,6,Concern,"Management remains doubtful about the predictability of the environment.
-224,6,Concern,"The leadership team harbors reservations about the durability of current market dynamics.
-225,6,Concern,"There is a persistent atmosphere of caution within the organization.
-226,6,Concern,"The company’s outlook continues to feel uncertain from management’s perspective.
-227,6,Concern,"Management maintains a skeptical view of the broader landscape.
-228,6,Concern,"The internal atmosphere continues to reflect a degree of nervousness about the road ahead.
-229,6,Concern,"There is a continuing sense of apprehension regarding future developments.
-230,6,Concern,"The general disposition within the leadership team skews toward discomfort rather than reassurance.
-231,6,Concern,"The leadership team remains worried about the broader economic conditions.
-232,6,Concern,"There is a noticeable sense of vulnerability within the organization.
-233,6,Concern,"The general sentiment across the company remains unsettled.
-234,6,Concern,"Management finds little reassurance in the conditions currently surrounding the business.
-235,6,Concern,"There is a lingering sense of pessimism regarding the broader outlook.
-236,6,Concern,"A degree of unease persists among senior leaders when considering the regulatory environment ahead.
-237,6,Concern,"A mood of concern about the near-term industry dynamics remains broadly felt across the company.
-238,6,Concern,"Management views the trajectory of consumer demand with lingering apprehension.
-239,6,Concern,"The sentiment surrounding the company remains cautious and uncertain.
-240,6,Concern,"There remains a noticeable lack of conviction regarding the broader outlook.
+121,4,Inaction,"No changes were made to the company’s capital allocation framework during the quarter."
+122,4,Inaction,"The operational review remained without updates during the quarter."
+123,4,Inaction,"The company did not introduce any new geographic markets during the quarter."
+124,4,Inaction,"No adjustments were made to the previously communicated operating structure."
+125,4,Inaction,"The board did not consider any merger or acquisition proposals during the period."
+126,4,Inaction,"The organization maintained its current pricing structure without modification."
+127,4,Inaction,"No new strategic partnerships were formalized during the quarter."
+128,4,Inaction,"The company did not undertake any major restructuring initiatives during the period."
+129,4,Inaction,"The strategic planning cycle remained without change during the reporting period."
+130,4,Inaction,"No revisions were made to the long-term planning assumptions used by management."
+131,4,Inaction,"The company did not add any new reporting segments during the quarter."
+132,4,Inaction,"The management team did not pursue additional financing arrangements during the period."
+133,4,Inaction,"No new share repurchase authorizations were introduced by the board."
+134,4,Inaction,"The market entry initiative remained in its preparatory phase during the quarter."
+135,4,Inaction,"No updates were issued regarding the internal review during the quarter."
+136,4,Inaction,"The company did not modify its existing supplier framework during the reporting period."
+137,4,Inaction,"No additional product categories were introduced into the portfolio during the quarter."
+138,4,Inaction,"The organization maintained its existing workforce structure without expansion or reduction."
+139,4,Inaction,"No changes were made to the composition of the executive leadership team during the period."
+140,4,Inaction,"The technology integration effort saw no developments during the quarter."
+141,4,Inaction,"Management does not anticipate material changes to the company’s operating model in the near term."
+142,4,Inaction,"The company currently has no plans to enter additional international markets in the coming quarters."
+143,4,Inaction,"No revisions to the existing product roadmap are expected at this time."
+144,4,Inaction,"No changes to the company's capital return framework were discussed during the quarter."
+145,4,Inaction,"Management does not expect to pursue large-scale acquisitions in the near future."
+146,4,Inaction,"The review process saw no scheduled updates during the quarter."
+147,4,Inaction,"No changes to the company’s reporting structure are planned for the upcoming fiscal year."
+148,4,Inaction,"Management does not anticipate adjustments to the current pricing architecture in the near term."
+149,4,Inaction,"The company has no immediate plans to alter its distribution model."
+150,4,Inaction,"No additional capital programs are currently under consideration."
+151,4,Inaction,"Management does not foresee introducing new product families in the coming quarters."
+152,4,Inaction,"The manufacturing footprint saw no changes during the quarter."
+153,4,Inaction,"No modifications to the existing partnership framework are planned at this stage."
+154,4,Inaction,"The organization does not expect to revise its long-term strategic priorities in the near term."
+155,4,Inaction,"The exploratory initiative saw no developments during the quarter."
+156,4,Inaction,"The internal assessment saw no developments during the quarter."
+157,4,Inaction,"The company does not anticipate revisiting its corporate structure in the near term."
+158,4,Inaction,"No new market entries are currently under evaluation by management."
+159,4,Inaction,"The board has not indicated plans to revisit the company’s governance structure."
+160,4,Inaction,"Management does not currently expect to implement additional operational changes."
+161,5,Confidence,"We remain confident in the overall direction of the business as we look ahead."
+162,5,Confidence,"We believe the fundamentals underpinning our business remain sound."
+163,5,Confidence,"We are pleased with how the organization is positioned at this stage."
+164,5,Confidence,"There is a strong sense of optimism across the leadership team regarding the company’s long-term prospects."
+165,5,Confidence,"We feel very good about where the company stands today."
+166,5,Confidence,"The tone across the organization remains constructive and forward-looking."
+167,5,Confidence,"We remain upbeat about the opportunities that lie ahead."
+168,5,Confidence,"There is genuine excitement within the organization about what lies ahead."
+169,5,Confidence,"Management maintains a high level of confidence in the company’s positioning."
+170,5,Confidence,"The leadership team remains optimistic about the company’s trajectory."
+171,5,Confidence,"We feel the company is in a good place as we enter the next phase."
+172,5,Confidence,"The energy across our global workforce remains high."
+173,5,Confidence,"We are comfortable with the overall direction of the company at this point in time."
+174,5,Confidence,"There is a deep sense of purpose across the organization as we look forward."
+175,5,Confidence,"We remain very positive about the company’s long-term narrative."
+176,5,Confidence,"Our people continue to demonstrate remarkable resilience and commitment."
+177,5,Confidence,"There is a clear sense of encouragement across the leadership team."
+178,5,Confidence,"We remain pleased with the overall context in which we are operating."
+179,5,Confidence,"The organization maintains a positive outlook toward the future."
+180,5,Confidence,"Management remains confident in the long-term potential of the company."
+181,5,Confidence,"We continue to view the company’s positioning in a positive light."
+182,5,Confidence,"The broader sentiment within the company remains optimistic."
+183,5,Confidence,"We feel encouraged by the overall backdrop surrounding our industry."
+184,5,Confidence,"Management remains comfortable with the company’s current position."
+185,5,Confidence,"There is continued confidence across the organization as we think about the future."
+186,5,Confidence,"The leadership team remains pleased with the company’s general positioning."
+187,5,Confidence,"We remain constructive in how we think about the company’s long-term direction."
+188,5,Confidence,"The overall tone within the organization remains positive."
+189,5,Confidence,"We feel fortunate to operate in a space that continues to feels dynamic and full of potential."
+190,5,Confidence,"We remain encouraged by the broader context surrounding the business."
+191,5,Confidence,"There is a strong sense of positivity within the leadership group."
+192,5,Confidence,"The company’s long-term outlook continues to feel encouraging."
+193,5,Confidence,"The passion and dedication we see across our teams continues to be inspiring."
+194,5,Confidence,"Management maintains a constructive view of the company’s prospects."
+195,5,Confidence,"The leadership team remains confident as we look toward the future."
+196,5,Confidence,"The spirit across the organization remains as strong as ever."
+197,5,Confidence,"There continues to be a high level of optimism across the organization."
+198,5,Confidence,"Management maintains a positive perspective on the company’s path forward."
+199,5,Confidence,"We remain encouraged about the company’s broader outlook."
+200,5,Confidence,"The overall sentiment across the company continues to be constructive."
+201,6,Concern,"Management remains uneasy about the broader environment in which the company exists."
+202,6,Concern,"There is a noticeable degree of uncertainty surrounding the company’s longer-term outlook."
+203,6,Concern,"The tone across the leadership team remains cautious at this stage."
+204,6,Concern,"We continue to feel uneasy about the general backdrop surrounding the business."
+205,6,Concern,"Management maintains a guarded view regarding the company’s broader positioning."
+206,6,Concern,"The overall sentiment within the organization remains somewhat apprehensive."
+207,6,Concern,"There is a lingering sense of concern about how conditions may evolve."
+208,6,Concern,"We remain wary about our current market environment."
+209,6,Concern,"Management continues to express reservations about the company’s near-term outlook."
+210,6,Concern,"The leadership team remains uneasy about the broader industry context."
+211,6,Concern,"There is a persistent sense of caution across the organization."
+212,6,Concern,"The overall mood within the company remains somewhat tense."
+213,6,Concern,"Senior management feels uncertain about how the broader environment may unfold."
+214,6,Concern,"There is a prevailing sense of hesitation when considering the company’s trajectory."
+215,6,Concern,"The leadership group remains concerned about the surrounding context."
+216,6,Concern,"The prevailing mood within the organization is one of subdued expectations rather than confidence."
+217,6,Concern,"Management remains uncomfortable with the level of uncertainty present in the environment."
+218,6,Concern,"The last couple of months have been marked by a lack of confidence across the leadership team."
+219,6,Concern,"The overall tone within the organization remains cautious and restrained."
+220,6,Concern,"Senior management expresses concern regarding the company’s positioning."
+221,6,Concern,"The sentiment across the company remains fragile."
+222,6,Concern,"A degree of disquiet continues to color how management views the current landscape."
+223,6,Concern,"Management remains doubtful about the predictability of the environment."
+224,6,Concern,"The leadership team harbors reservations about the durability of current market dynamics."
+225,6,Concern,"There is a persistent atmosphere of caution within the organization."
+226,6,Concern,"The company’s outlook continues to feel uncertain from management’s perspective."
+227,6,Concern,"Management maintains a skeptical view of the broader landscape."
+228,6,Concern,"The internal atmosphere continues to reflect a degree of nervousness about the road ahead."
+229,6,Concern,"There is a continuing sense of apprehension regarding future developments."
+230,6,Concern,"The general disposition within the leadership team skews toward discomfort rather than reassurance."
+231,6,Concern,"The leadership team remains worried about the broader economic conditions."
+232,6,Concern,"There is a noticeable sense of vulnerability within the organization."
+233,6,Concern,"The general sentiment across the company remains unsettled."
+234,6,Concern,"Management finds little reassurance in the conditions currently surrounding the business."
+235,6,Concern,"There is a lingering sense of pessimism regarding the broader outlook."
+236,6,Concern,"A degree of unease persists among senior leaders when considering the regulatory environment ahead."
+237,6,Concern,"A mood of concern about the near-term industry dynamics remains broadly felt across the company."
+238,6,Concern,"Management views the trajectory of consumer demand with lingering apprehension."
+239,6,Concern,"The sentiment surrounding the company remains cautious and uncertain."
+240,6,Concern,"There remains a noticeable lack of conviction regarding the broader outlook."
