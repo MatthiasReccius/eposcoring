@@ -17,6 +17,37 @@ despite_statement = "challenges impacting financial performance"
 
 SEMANTIC_DIMENSIONS = {
 
+    "dim_confidence_concern": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [
+            (f"We remain confident {mask_token}.", 0, 20),
+            (f"We feel good about {mask_token}.", 0, 20),
+            (f"We are optimistic about {mask_token}.", 0, 20),
+            (f"We are comfortable with {mask_token}.", 0, 20),
+            (f"The outlook remains positive {mask_token}.", 0, 20),
+            (f"The tone remains constructive {mask_token}.", 0, 20),
+            (f"We feel encouraged by {mask_token}.", 0, 20),
+            (f"There is confidence in {mask_token}.", 0, 20),
+            (f"The sentiment remains positive {mask_token}.", 0, 20),
+            (f"We maintain a positive view of {mask_token}.", 0, 20),
+        ],
+        "tokens_neg": [
+            (f"We remain cautious about {mask_token}.", 0, 20),
+            (f"We feel uncertain about {mask_token}.", 0, 20),
+            (f"We are uneasy about {mask_token}.", 0, 20),
+            (f"We are concerned about {mask_token}.", 0, 20),
+            (f"The outlook remains uncertain {mask_token}.", 0, 20),
+            (f"The tone remains cautious {mask_token}.", 0, 20),
+            (f"We have reservations about {mask_token}.", 0, 20),
+            (f"There is uncertainty around {mask_token}.", 0, 20),
+            (f"The sentiment remains fragile {mask_token}.", 0, 20),
+            (f"We maintain a cautious view of {mask_token}.", 0, 20),
+        ],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
     "dim_confidence": {
         "sent_pos": "",
         "sent_neg": "",
@@ -60,14 +91,14 @@ SEMANTIC_DIMENSIONS = {
         "sent_pos": "",
         "sent_neg": "",
         "tokens_pos": [
-            ("We are very happy", 0, 5),
-            ("We are very optimistic", 0, 5),
-            ("We are very confident", 0, 5),
+            (f"We are very happy about {mask_token}", 0, 10),
+            (f"We are very optimistic about {mask_token}", 0, 10),
+            (f"We are very confident about {mask_token}", 0, 10),
         ],
         "tokens_neg": [
-            ("We are very unhappy", 0, 5),
-            ("We are very pessimistic", 0, 5),
-            ("We are very unconfident", 0, 5),
+            (f"We are very unhappy about {mask_token}", 0, 10),
+            (f"We are very pessimistic about {mask_token}", 0, 10),
+            (f"We are very unconfident about {mask_token}", 0, 10),
         ],
         "layers": [-1],
         "concatenate_blocks": True,
@@ -222,6 +253,7 @@ EPO_DIMENSIONS = {
             # "dim_confidence",
             # "dim_happiness",
             # "dim_optimism",
+            "dim_confidence_concern",
             "dim_agency", 
             "dim_in_vocab_avg",
         ],
