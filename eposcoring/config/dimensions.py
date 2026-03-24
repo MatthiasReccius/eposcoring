@@ -257,8 +257,7 @@ EPO_DIMENSIONS = {
         "layers": [-1],
         "concatenate_blocks": True,
         "make_orthogonal_to": [
-            "dim_substance_neg",
-            "dim_substance_pos",
+            "sem_dim_substance",
         ],
     },
 }
