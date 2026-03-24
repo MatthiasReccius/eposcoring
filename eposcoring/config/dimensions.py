@@ -219,11 +219,11 @@ EPO_DIMENSIONS = {
         "layers": [-1],
         "concatenate_blocks": True,
         "make_orthogonal_to": [
-            "dim_confidence",
-            "dim_happiness",
-            "dim_optimism",
+            # "dim_confidence",
+            # "dim_happiness",
+            # "dim_optimism",
             "dim_agency", 
-            "dim_in_vocab_avg",
+            # "dim_in_vocab_avg",
         ],
     },
 
