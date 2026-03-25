@@ -276,9 +276,9 @@ EPO_DIMENSIONS = {
             "dim_confidence",
             "dim_happiness",
             "dim_optimism",
-            # "dim_confidence_concern",
-            # "dim_agency", 
-            # "dim_in_vocab_avg",
+            "dim_confidence_concern",
+            "dim_agency", 
+            "dim_in_vocab_avg",
         ],
     },
 
