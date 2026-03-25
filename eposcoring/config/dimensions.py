@@ -210,8 +210,8 @@ SEMANTIC_DIMENSIONS = {
         "sent_pos": "",
         "sent_neg": "",
         "tokens_pos": [
-            (f"Revenue increased by {mask_token}.", 0, 20),
-            # (f"Net income rose by {mask_token}.", 0, 20),
+            # (f"Revenue increased by {mask_token}.", 0, 20),
+            (f"Net income rose by {mask_token}.", 0, 20),
             # (f"Margins expanded by {mask_token}.", 0, 20),
             # (f"Results exceeded expectations by {mask_token}.", 0, 20),
             # (f"Guidance was revised upward to {mask_token}.", 0, 20),
@@ -222,8 +222,8 @@ SEMANTIC_DIMENSIONS = {
             # (f"Costs decreased by {mask_token}.", 0, 20),
         ],
         "tokens_neg": [
-            (f"Revenue declined by {mask_token}.", 0, 20),
-            # (f"Net income fell by {mask_token}.", 0, 20),
+            # (f"Revenue declined by {mask_token}.", 0, 20),
+            (f"Net income fell by {mask_token}.", 0, 20),
             # (f"Margins contracted by {mask_token}.", 0, 20),
             # (f"Results came in below expectations by {mask_token}.", 0, 20),
             # (f"Guidance was revised downward to {mask_token}.", 0, 20),
@@ -246,8 +246,8 @@ EPO_DIMENSIONS = {
         "sent_pos": "",
         "sent_neg": "",
         "tokens_pos": [
-            (f"Revenue increased by {mask_token}.", 0, 20),
-            # (f"Net income rose by {mask_token}.", 0, 20),
+            # (f"Revenue increased by {mask_token}.", 0, 20),
+            (f"Net income rose by {mask_token}.", 0, 20),
             # (f"Margins expanded by {mask_token}.", 0, 20),
             # (f"Results exceeded expectations by {mask_token}.", 0, 20),
             # (f"Guidance was revised upward to {mask_token}.", 0, 20),
@@ -258,8 +258,8 @@ EPO_DIMENSIONS = {
             # (f"Costs decreased by {mask_token}.", 0, 20),
         ],
         "tokens_neg": [
-            (f"Revenue declined by {mask_token}.", 0, 20),
-            # (f"Net income fell by {mask_token}.", 0, 20),
+            # (f"Revenue declined by {mask_token}.", 0, 20),
+            (f"Net income fell by {mask_token}.", 0, 20),
             # (f"Margins contracted by {mask_token}.", 0, 20),
             # (f"Results came in below expectations by {mask_token}.", 0, 20),
             # (f"Guidance was revised downward to {mask_token}.", 0, 20),
