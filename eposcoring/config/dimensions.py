@@ -114,13 +114,13 @@ SEMANTIC_DIMENSIONS = {
         "sent_pos": "",
         "sent_neg": "",
         "tokens_pos": [
-            (f"We are very happy about {mask_token}", 0, 10),
-            # (f"We are very optimistic about {mask_token}", 0, 10),
+            # (f"We are very happy about {mask_token}", 0, 10),
+            (f"We are very optimistic about {mask_token}", 0, 10),
             # (f"We are very confident about {mask_token}", 0, 10),
         ],
         "tokens_neg": [
-            (f"We are very unhappy about {mask_token}", 0, 10),
-            # (f"We are very pessimistic about {mask_token}", 0, 10),
+            # (f"We are very unhappy about {mask_token}", 0, 10),
+            (f"We are very pessimistic about {mask_token}", 0, 10),
             # (f"We are very unconfident about {mask_token}", 0, 10),
         ],
         "layers": [-1],
