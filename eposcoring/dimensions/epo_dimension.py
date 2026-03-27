@@ -19,11 +19,12 @@ class EPODimension(SemanticDimension):
         tokens_neg: List[tuple[str,int,int]],
         dimension_name: str,
         language_model: TransformersModel,
-        make_orthogonal_to: List[SemanticDimension],
         layers: Optional[List[int]] = [-1],
         concatenate_blocks: Optional[bool] = True,
+        ortho_method: str = "averaging",
+        make_orthogonal_to: Optional[List[SemanticDimension]] = None,
     ):
-        
+
         super().__init__(
             sent_pos,
             sent_neg,
@@ -35,7 +36,8 @@ class EPODimension(SemanticDimension):
             concatenate_blocks,
         )
 
-        self.make_orthogonal_to = make_orthogonal_to
+        self.ortho_method = ortho_method
+        self.make_orthogonal_to = make_orthogonal_to if ortho_method == "averaging" else []
 
 
     def __call__(self):
@@ -45,28 +47,60 @@ class EPODimension(SemanticDimension):
             None, only uses attributes.
         """
 
-        self.positive_pole = self.get_pole_embedding(
-            self.sent_pos,
-            self.tokens_pos,
-        )
+        if self.ortho_method == "pca" and self.make_orthogonal_to is None:
+            print("PCA orthogonalization method selected. The resulting dimension will be orthogonal to the subspace spanned by the specified dimensions.")
+            epo_vec_list = self.get_dimension_vectors()
+            print(f"length of epo_vec_list: {len(epo_vec_list)}")
+            # if multiple vectors are produced we reduce them to a single
+            # representative. Use the specified ortho_method to combine them.
+            if len(epo_vec_list) > 1:
+                epo_vector = self.compute_first_principal_component(
+                    epo_vec_list
+                )
 
-        self.negative_pole = self.get_pole_embedding(
-            self.sent_neg,
-            self.tokens_neg,
-        )
+            else:
+                epo_vector = epo_vec_list[0]
 
-        epo_vector = self.compute_dimension_vector()
+            print(epo_vector.shape)
+            
+        elif self.ortho_method == "averaging" and self.make_orthogonal_to is not None:    
+                    
+            self.positive_pole = self.get_pole_embedding(
+                self.sent_pos,
+                self.tokens_pos,
+            )
 
-        self.get_max_min(epo_vector)
+            self.negative_pole = self.get_pole_embedding(
+                self.sent_neg,
+                self.tokens_neg,
+            )
+
+            epo_vector = self.compute_dimension_vector()
+            
+            for i, dim in enumerate(self.make_orthogonal_to):
+                u = np.asarray(dim.semantic_dimension.dimension_vector).reshape(-1)
+                dot = np.dot(epo_vector, u)
+                print(f"dot with basis vector {i}: {dot}")
+
+            epo_vector = self.orthogonalize(epo_vector)
+            print("after orthogonalization:\n")
+            for i, dim in enumerate(self.make_orthogonal_to):
+                u = np.asarray(dim.semantic_dimension.dimension_vector).reshape(-1)
+                dot = np.dot(epo_vector, u)
+                print(f"dot with basis vector {i}: {dot}")
+
+            # epo_vector = np.transpose(epo_vector_T)
+            self.get_max_min(epo_vector)
+
+        epo_vector = torch.tensor(epo_vector, dtype=torch.float32)
 
         semantic_dimension_transform = collections.namedtuple(
             "semantic_dimension", ["dimension",
                                    "dimension_vector",
                                    "max_value",
-                                   "min_value"])
+                                   "min_value"
+                                   ])
         
-        epo_vector = torch.tensor(epo_vector, dtype=torch.float32)
-
         self.semantic_dimension = semantic_dimension_transform(
             self.dimension_name,
             epo_vector,
@@ -75,53 +109,74 @@ class EPODimension(SemanticDimension):
             )
 
 
-    def compute_dimension_vector(
-            self,
-            ):
-        
-        midpoint = (self.positive_pole + self.negative_pole) / 2
-        self.positive_pole = self.positive_pole - midpoint
-        self.negative_pole = self.negative_pole - midpoint
+    def get_dimension_vectors(
+        self
+    ):
+
+        """Returns a list of semantic differentials
+        for the given list of positive and negative embeddings. 
+        """
+
+        self.language_model.model.to(self.device)
+
+        dim_embed_list = []
+
+        for pos_tuple, neg_tuple in zip(self.tokens_pos, self.tokens_neg):
+            pos_pole_encoded = self.language_model.tokenizer(pos_tuple[0], return_tensors="pt",
+                                                    padding=True).to(self.device)
+            neg_pole_encoded = self.language_model.tokenizer(neg_tuple[0], return_tensors="pt",
+                                                    padding=True).to(self.device)
             
-        difference_vec = (self.positive_pole - self.negative_pole).cpu()
-        norm = np.linalg.norm(difference_vec)
-        difference_unit_vec = (difference_vec / norm)
-        dimension_vector = np.transpose(difference_unit_vec)
+            pos_pole_embed = self.get_embedding(pos_pole_encoded)
+            neg_pole_embed = self.get_embedding(neg_pole_encoded)
 
-        epo_vector_T = self.orthogonalize(dimension_vector)
+            print(pos_pole_embed.shape)
+            print(pos_pole_embed.shape)
 
-        epo_vector = np.transpose(epo_vector_T)
+            dim_embed = self.compute_dimension_vector(pos_pole_embed, neg_pole_embed)
 
-        return epo_vector
+            dim_embed_list.append(dim_embed)
 
+        return dim_embed_list    
 
     def orthogonalize(
         self,
         dimension_vector
         ):
-        print(len(self.make_orthogonal_to))
+        dimension_vector = np.asarray(dimension_vector).reshape(-1)
 
         if len(self.make_orthogonal_to) > 1:
-            U = self.gram_schmidt_orthogonalize()
+
+            basis_vectors = []
+            for semantic_dimension in self.make_orthogonal_to:
+                vector = semantic_dimension.semantic_dimension.dimension_vector
+                vector = np.asarray(vector).reshape(-1)
+                basis_vectors.append(vector)
+
+            V = np.stack(basis_vectors)   # (k, d)
+            V = V.T                       # (d, k)
+
+            U, _ = np.linalg.qr(V)        # (d, k)
+
             self.transformation_matrix = np.matmul(U, U.T)
-            print(f"U: {U}")
-            print(f"transformation_matrix: {self.transformation_matrix}")
-            print(f"shape of transformation_matrix: {self.transformation_matrix.shape}")
-            print(f"shape of dimension_vector: {dimension_vector.shape}")
-            orth_complement = np.dot(self.transformation_matrix, dimension_vector.T)
-            # print(f"dimension_vector.T: {dimension_vector.T}")    
-            # print(f"orth_complement: {orth_complement}")
-            
+
+            orth_complement = np.dot(self.transformation_matrix, dimension_vector)
+
+        elif len(self.make_orthogonal_to) == 1:
+
+            vector = np.array(self.make_orthogonal_to[0].semantic_dimension.dimension_vector)
+            vector = vector.reshape(-1)
+
+            u = vector / np.linalg.norm(vector)
+
+            orth_complement = np.dot(dimension_vector, u) * u
 
         else:
-            vector = np.array(self.make_orthogonal_to[0].semantic_dimension.dimension_vector.T)
-            u = vector / np.linalg.norm(vector)
-            orth_complement = np.dot(dimension_vector, u) * u
-        
-        epo_vector_T = dimension_vector.T - orth_complement
+            orth_complement = np.zeros_like(dimension_vector)
+
+        epo_vector_T = dimension_vector - orth_complement
 
         return epo_vector_T
-
 
     def gram_schmidt_orthogonalize(self):
 
@@ -135,21 +190,28 @@ class EPODimension(SemanticDimension):
         
         basis_vectors = []
 
-        for dimension in self.make_orthogonal_to:
+        for semantic_dimension in self.make_orthogonal_to:
+            print("\n\n gram_schmidt_orthogonalize \n\n")
+            print(type(semantic_dimension.semantic_dimension.dimension_vector))
+            print(semantic_dimension.semantic_dimension.dimension_vector.shape)
 
-            vector = dimension.semantic_dimension.dimension_vector.T
+            vector = semantic_dimension.semantic_dimension.dimension_vector
             basis_vectors.append(vector)
 
-        print(f"Length of basis_vectors: {len(basis_vectors)}")
-        print(f"Shape of basis_vectors[0]: {basis_vectors[0].shape}")
-        print(f"norm of basis_vectors[0]: {np.linalg.norm(basis_vectors[0])}")
-        V = np.hstack(basis_vectors)
-        print("shape of V: ", V.shape)
+        V = np.vstack(basis_vectors)
+        print(f"\n\nV:\n{V}")
+        print(f"\n\nV.shape:\n{V.shape}")
+
         vec_len = V.shape[0]
+        print(f"\n\nV.shape[0]:\n{vec_len}")
         dim = V.shape[1]
+        print(f"\n\nV.shape[1]:\n{dim}")
+
 
         # normalize the first row of V to get the first orthonormal basis vector:
         v1 = V[:,0]
+        print(f"\n\nv1:\n{v1}")
+        print(f"\n\nnorm v1:\n{np.linalg.norm(v1)}")
         U = v1 / np.linalg.norm(v1)
 
         for i in range(1, dim):
@@ -180,6 +242,6 @@ class EPODimension(SemanticDimension):
             y_new = v - proj_v
             u_dim = y_new / np.linalg.norm(y_new)
             U = np.column_stack([U, u_dim])
-            
-        print("shape of U before return: ", U.shape)
+            print(f"\n\nU.shape:\n{U.shape}")
+
         return U

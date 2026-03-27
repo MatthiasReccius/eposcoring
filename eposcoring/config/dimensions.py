@@ -71,6 +71,204 @@ SEMANTIC_DIMENSIONS = {
         "concatenate_blocks": True,
     },
 
+    "dim_confidence_concern_01": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"We remain confident {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"We lack confidence in {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_02": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"We feel good about {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"We feel doubtful about {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_03": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"We are optimistic about {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"We are not confident about {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_04": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"We are comfortable with {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"We have doubts about {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_05": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"The outlook remains positive {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"The outlook lacks confidence {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_06": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"The tone remains constructive {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"The tone reflects low confidence {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_07": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"We feel encouraged by {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"We lack conviction in {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_08": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"There is confidence in {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"There is little confidence in {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_09": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"The sentiment remains positive {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"The sentiment reflects low confidence {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_10": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"We maintain a positive view of {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"We maintain a low-confidence view of {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_11": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"The company remains confident {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"The company lacks confidence in {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_12": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"The company feels good about {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"The company feels doubtful about {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_13": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"The company is optimistic about {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"The company is not confident about {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_14": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"The company is comfortable with {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"The company has doubts about {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_15": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"The company feels encouraged by {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"The company lacks conviction in {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_16": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"The company maintains a positive view of {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"The company maintains a low-confidence view of {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_17": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"Confidence is maintained {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"Confidence is lacking {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_18": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"A positive view is maintained {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"Confidence is low {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_19": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"An optimistic stance is maintained {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"Conviction is lacking {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_20": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"A comfortable position is maintained {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"Doubt is present {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_21": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"Encouragement is felt {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"Confidence is absent {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
+    "dim_confidence_concern_22": {
+        "sent_pos": "",
+        "sent_neg": "",
+        "tokens_pos": [(f"A positive outlook is maintained {mask_token}.", 0, 20)],
+        "tokens_neg": [(f"A lack of confidence is evident {mask_token}.", 0, 20)],
+        "layers": [-1],
+        "concatenate_blocks": True,
+    },
+
     "dim_confidence": {
         "sent_pos": "",
         "sent_neg": "",
@@ -204,7 +402,7 @@ SEMANTIC_DIMENSIONS = {
         "concatenate_blocks": True,
     },
 
-        "sem_dim_substance": {
+    "sem_dim_substance": {
         "sent_pos": "",
         "sent_neg": "",
         "sent_pos": "",
@@ -275,7 +473,28 @@ EPO_DIMENSIONS = {
             "dim_confidence",
             "dim_happiness",
             "dim_optimism",
-            "dim_confidence_concern",
+            "dim_confidence_concern_01",
+            "dim_confidence_concern_02",
+            "dim_confidence_concern_03",
+            "dim_confidence_concern_04",
+            "dim_confidence_concern_05",
+            "dim_confidence_concern_06",
+            "dim_confidence_concern_07",
+            "dim_confidence_concern_08",
+            "dim_confidence_concern_09",
+            "dim_confidence_concern_10",
+            "dim_confidence_concern_11",
+            "dim_confidence_concern_12",
+            "dim_confidence_concern_13",
+            "dim_confidence_concern_14",
+            "dim_confidence_concern_15",
+            "dim_confidence_concern_16",
+            "dim_confidence_concern_17",
+            "dim_confidence_concern_18",
+            "dim_confidence_concern_19",
+            "dim_confidence_concern_20",
+            "dim_confidence_concern_21",
+            "dim_confidence_concern_22",
             "dim_agency", 
             "dim_in_vocab_avg",
         ],
