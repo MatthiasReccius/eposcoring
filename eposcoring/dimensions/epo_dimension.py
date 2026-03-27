@@ -15,14 +15,16 @@ class EPODimension(SemanticDimension):
         self,
         sent_pos: str,
         sent_neg: str,
-        tokens_pos: List[tuple[str,int,int]],
-        tokens_neg: List[tuple[str,int,int]],
         dimension_name: str,
         language_model: TransformersModel,
+        tokens_pos: List[tuple[str,int,int]] = [],
+        tokens_neg: List[tuple[str,int,int]] = [],
         layers: Optional[List[int]] = [-1],
         concatenate_blocks: Optional[bool] = True,
         ortho_method: str = "averaging",
         make_orthogonal_to: Optional[List[SemanticDimension]] = None,
+        polar_cats: Optional[List[str]] = None,
+        polar_pairs: Optional[List[List[tuple]]] = None,
     ):
 
         super().__init__(
@@ -37,7 +39,9 @@ class EPODimension(SemanticDimension):
         )
 
         self.ortho_method = ortho_method
-        self.make_orthogonal_to = make_orthogonal_to if ortho_method == "averaging" else []
+        self.make_orthogonal_to = make_orthogonal_to if ortho_method == "averaging" else None
+        self.polar_cats = polar_cats
+        self.polar_pairs = polar_pairs
 
 
     def __call__(self):
@@ -138,6 +142,115 @@ class EPODimension(SemanticDimension):
             dim_embed_list.append(dim_embed)
 
         return dim_embed_list    
+
+    def analyze_polar_pairs_pca(self, n_components: int = 10, center: bool = True) -> dict:
+        """Runs pooled PCA on all polar_pairs differential vectors and returns
+        individual pole projections onto each PC.
+
+        PCA axes are estimated from the differential vectors embed(pos)-embed(neg)
+        so they capture directions of maximum semantic contrast. Each pole is then
+        projected individually onto those axes.
+
+        Sign convention: PC_j is flipped when needed so that the mean projection
+        of positive poles is greater than the mean projection of negative poles,
+        i.e. positive poles score positive and negative poles score negative.
+
+        Args:
+            n_components: Number of PCs to retain in the output.
+            center: Whether to mean-centre the differential matrix before SVD
+                    (standard PCA).
+
+        Returns:
+            dict with keys:
+                "loadings"           DataFrame of individual pole projections,
+                                     3-level MultiIndex (category, sentence, pole)
+                                     where pole is "pos" or "neg"
+                "category_means"     DataFrame (category x PCs) with 2-level
+                                     column MultiIndex (PC, "pos"/"neg"), showing
+                                     mean projection per category and pole
+                "explained_variance" Series of fraction of total variance per PC
+        """
+        import pandas as pd
+
+        if self.polar_cats is None or self.polar_pairs is None:
+            raise ValueError("polar_cats and polar_pairs must be set before calling analyze_polar_pairs_pca.")
+
+        self.language_model.model.to(self.device)
+
+        pos_embeds = []
+        neg_embeds = []
+        row_data = []    # (category, pos_sentence_label, neg_sentence_label)
+        category_list = []
+
+        for cat, pairs in zip(self.polar_cats, self.polar_pairs):
+            for pos_tuple, neg_tuple in pairs:
+                pos_embed = self.get_pole_embedding("", [pos_tuple]).cpu().numpy().flatten()
+                neg_embed = self.get_pole_embedding("", [neg_tuple]).cpu().numpy().flatten()
+                pos_embeds.append(pos_embed)
+                neg_embeds.append(neg_embed)
+                row_data.append((cat, pos_tuple[0][:60].rstrip(), neg_tuple[0][:60].rstrip()))
+                category_list.append(cat)
+
+        P = np.array(pos_embeds)   # (n_pairs, emb_dim)
+        N = np.array(neg_embeds)   # (n_pairs, emb_dim)
+        X = P - N                  # differential matrix for PCA
+
+        if center:
+            X = X - X.mean(axis=0)
+
+        U, S, Vt = np.linalg.svd(X, full_matrices=False)
+
+        n_components = min(n_components, len(S))
+        components = Vt[:n_components]          # (n_components, emb_dim)
+
+        pos_loadings = P @ components.T         # (n_pairs, n_components)
+        neg_loadings = N @ components.T         # (n_pairs, n_components)
+
+        # Flip PC_j if positive poles don't project higher than negative poles on average
+        signs = np.where(
+            pos_loadings.mean(axis=0) >= neg_loadings.mean(axis=0), 1.0, -1.0
+        )
+        pos_loadings = pos_loadings * signs
+        neg_loadings = neg_loadings * signs
+
+        explained_var = S[:n_components] ** 2 / np.sum(S ** 2)
+        col_names = [f"PC{i+1} ({ev:.1%})" for i, ev in enumerate(explained_var)]
+
+        # --- per-pole loadings DataFrame: interleaved pos/neg rows per pair ---
+        rows = []
+        mi_tuples = []
+        for i, (cat, pos_label, neg_label) in enumerate(row_data):
+            rows.append(pos_loadings[i])
+            mi_tuples.append((cat, pos_label, "pos"))
+            rows.append(neg_loadings[i])
+            mi_tuples.append((cat, neg_label, "neg"))
+
+        mi = pd.MultiIndex.from_tuples(mi_tuples, names=["category", "sentence", "pole"])
+        df_loadings = pd.DataFrame(rows, index=mi, columns=col_names)
+
+        # --- per-category mean loadings split by pole ---
+        category_arr = np.array(category_list)
+        mean_data = {}
+        for cat in self.polar_cats:
+            mask = category_arr == cat
+            mean_data[(cat, "pos")] = pos_loadings[mask].mean(axis=0)
+            mean_data[(cat, "neg")] = neg_loadings[mask].mean(axis=0)
+
+        df_means = pd.DataFrame(mean_data, index=col_names).T
+        df_means.index = pd.MultiIndex.from_tuples(df_means.index, names=["category", "pole"])
+
+        # --- explained variance Series ---
+        ev_series = pd.Series(explained_var, index=col_names, name="explained_variance")
+
+        # Store components for potential downstream use
+        self.pca_components_ = components * signs[:, np.newaxis]
+        self.pca_explained_variance_ = explained_var
+
+        return {
+            "loadings": df_loadings,
+            "category_means": df_means,
+            "explained_variance": ev_series,
+        }
 
     def orthogonalize(
         self,
