@@ -165,9 +165,9 @@ class EPODimension(SemanticDimension):
                 "loadings"           DataFrame of individual pole projections,
                                      3-level MultiIndex (category, sentence, pole)
                                      where pole is "pos" or "neg"
-                "category_means"     DataFrame (category x PCs) with 2-level
-                                     column MultiIndex (PC, "pos"/"neg"), showing
-                                     mean projection per category and pole
+                "category_means"     DataFrame (category x PCs) with 3-level
+                                     row MultiIndex (category, pole, stat)
+                                     where stat is "mean" or "sd"
                 "explained_variance" Series of fraction of total variance per PC
         """
         import pandas as pd
@@ -228,16 +228,18 @@ class EPODimension(SemanticDimension):
         mi = pd.MultiIndex.from_tuples(mi_tuples, names=["category", "sentence", "pole"])
         df_loadings = pd.DataFrame(rows, index=mi, columns=col_names)
 
-        # --- per-category mean loadings split by pole ---
+        # --- per-category mean and SD loadings split by pole ---
         category_arr = np.array(category_list)
-        mean_data = {}
+        stat_data = {}
         for cat in self.polar_cats:
             mask = category_arr == cat
-            mean_data[(cat, "pos")] = pos_loadings[mask].mean(axis=0)
-            mean_data[(cat, "neg")] = neg_loadings[mask].mean(axis=0)
+            stat_data[(cat, "pos", "mean")] = pos_loadings[mask].mean(axis=0)
+            stat_data[(cat, "pos", "sd")]   = pos_loadings[mask].std(axis=0)
+            stat_data[(cat, "neg", "mean")] = neg_loadings[mask].mean(axis=0)
+            stat_data[(cat, "neg", "sd")]   = neg_loadings[mask].std(axis=0)
 
-        df_means = pd.DataFrame(mean_data, index=col_names).T
-        df_means.index = pd.MultiIndex.from_tuples(df_means.index, names=["category", "pole"])
+        df_means = pd.DataFrame(stat_data, index=col_names).T
+        df_means.index = pd.MultiIndex.from_tuples(df_means.index, names=["category", "pole", "stat"])
 
         # --- explained variance Series ---
         ev_series = pd.Series(explained_var, index=col_names, name="explained_variance")
@@ -251,6 +253,188 @@ class EPODimension(SemanticDimension):
             "category_means": df_means,
             "explained_variance": ev_series,
         }
+
+    def analyze_polar_pairs_pca_per_cat(self, n_components: int = 10, center: bool = True,
+                                        orthogonalize_pc1: bool = False,
+                                        n_orth_components: int = 1,
+                                        n_orthogonalized_pcs: int = 1) -> dict:
+        """Runs a separate PCA for each polar_cat and projects all poles onto it.
+
+        For each category:
+            - PCA axes are estimated from that category's differential vectors only.
+            - All poles from ALL categories are then projected onto those axes.
+
+        This lets you see whether a category's own principal directions also
+        separate the other categories, and vice versa.
+
+        Sign convention: each PC is flipped so that, among the pairs belonging
+        to the fitting category only, positive poles project higher than negative
+        poles on average. Poles from other categories are projected as-is.
+
+        Args:
+            n_components: Number of PCs to retain per category PCA.
+            center: Whether to mean-centre each category's differential matrix
+                    before SVD.
+            orthogonalize_pc1: If True, the first n_orthogonalized_pcs PCs of
+                    each category are individually orthogonalized against the
+                    first n_orth_components PCs of every other category,
+                    renormalized, and prepended as "PC1_orth", "PC2_orth", …
+                    in the output — the original PCs are retained unchanged.
+            n_orth_components: Number of leading PCs from each other category
+                    to orthogonalize against. Default is 1 (PC1 only).
+            n_orthogonalized_pcs: How many of this category's own leading PCs
+                    to orthogonalize and prepend. Default is 1 (PC1 only).
+
+        Returns:
+            dict keyed by category name. Each value is itself a dict with:
+                "loadings"           DataFrame of individual pole projections for
+                                     ALL categories, 3-level MultiIndex
+                                     (category, sentence, pole)
+                "category_means"     DataFrame of mean and SD projections per
+                                     category and pole for ALL categories,
+                                     3-level row MultiIndex (category, pole, stat)
+                                     where stat is "mean" or "sd"
+                "explained_variance" Series of fraction of total variance per PC
+                                     (relative to this category's own PCA)
+        """
+        import pandas as pd
+
+        if self.polar_cats is None or self.polar_pairs is None:
+            raise ValueError("polar_cats and polar_pairs must be set before calling analyze_polar_pairs_pca_per_cat.")
+
+        self.language_model.model.to(self.device)
+
+        # --- embed every pole once upfront ---
+        all_pos_embeds = []
+        all_neg_embeds = []
+        all_row_data = []     # (category, pos_label, neg_label)
+        all_cats = []
+        cat_slices = {}       # cat -> slice into the above lists
+
+        idx = 0
+        for cat, pairs in zip(self.polar_cats, self.polar_pairs):
+            start = idx
+            for pos_tuple, neg_tuple in pairs:
+                pos_embed = self.get_pole_embedding("", [pos_tuple]).cpu().numpy().flatten()
+                neg_embed = self.get_pole_embedding("", [neg_tuple]).cpu().numpy().flatten()
+                all_pos_embeds.append(pos_embed)
+                all_neg_embeds.append(neg_embed)
+                all_row_data.append((cat, pos_tuple[0][:60].rstrip(), neg_tuple[0][:60].rstrip()))
+                all_cats.append(cat)
+                idx += 1
+            cat_slices[cat] = slice(start, idx)
+
+        P_all = np.array(all_pos_embeds)   # (n_total_pairs, emb_dim)
+        N_all = np.array(all_neg_embeds)
+        cat_arr = np.array(all_cats)
+
+        # --- pre-compute leading PCs for every category (for optional orthogonalization) ---
+        # store max(n_orth_components, n_orthogonalized_pcs) PCs per category
+        n_pre = max(n_orth_components, n_orthogonalized_pcs)
+        cat_components = {}   # cat -> (n_pre, emb_dim)
+        for cat in self.polar_cats:
+            sl = cat_slices[cat]
+            X_pre = P_all[sl] - N_all[sl]
+            if center:
+                X_pre = X_pre - X_pre.mean(axis=0)
+            _, _, Vt_pre = np.linalg.svd(X_pre, full_matrices=False)
+            n_keep = min(n_pre, Vt_pre.shape[0])
+            cat_components[cat] = Vt_pre[:n_keep]   # (n_keep, emb_dim)
+
+        results = {}
+
+        for cat in self.polar_cats:
+            sl = cat_slices[cat]
+            X_cat = P_all[sl] - N_all[sl]       # differentials for this category only
+
+            if center:
+                X_cat = X_cat - X_cat.mean(axis=0)
+
+            U, S, Vt = np.linalg.svd(X_cat, full_matrices=False)
+
+            k = min(n_components, len(S))
+            components = Vt[:k].copy()           # (k, emb_dim)
+
+            # --- optionally prepend orthogonalized PCs as extra components ---
+            if orthogonalize_pc1:
+                # shared subspace to project out: first n_orth_components from each other cat
+                other_vecs = np.vstack([
+                    cat_components[c][:n_orth_components] for c in self.polar_cats if c != cat
+                ])                                      # (n_others * n_orth_components, emb_dim)
+                Q, _ = np.linalg.qr(other_vecs.T)      # (emb_dim, rank)
+
+                n_orth = min(n_orthogonalized_pcs, cat_components[cat].shape[0])
+                orth_components = []
+                for j in range(n_orth):
+                    pc_orth = cat_components[cat][j].copy()
+                    pc_orth = pc_orth - Q @ (Q.T @ pc_orth)
+                    norm = np.linalg.norm(pc_orth)
+                    if norm > 1e-10:
+                        pc_orth = pc_orth / norm
+                    if (P_all[sl] @ pc_orth).mean() < (N_all[sl] @ pc_orth).mean():
+                        pc_orth = -pc_orth
+                    orth_components.append(pc_orth)
+
+                # prepend orthogonalized PCs so they appear first in output
+                components = np.vstack([np.array(orth_components), components])  # (n_orth+k, emb_dim)
+
+            # project ALL poles onto this category's PC axes
+            pos_loadings_all = P_all @ components.T
+            neg_loadings_all = N_all @ components.T
+
+            # sign convention: positive poles of the fitting category should score higher
+            pos_fit = pos_loadings_all[sl]
+            neg_fit = neg_loadings_all[sl]
+            signs = np.where(
+                pos_fit.mean(axis=0) >= neg_fit.mean(axis=0), 1.0, -1.0
+            )
+            # orthogonalized PCs signs are already set above; lock them
+            if orthogonalize_pc1:
+                signs[:n_orth] = 1.0
+            pos_loadings_all = pos_loadings_all * signs
+            neg_loadings_all = neg_loadings_all * signs
+
+            explained_var = S[:k] ** 2 / np.sum(S ** 2)
+            col_names = [f"PC{i+1} ({ev:.1%})" for i, ev in enumerate(explained_var)]
+            if orthogonalize_pc1:
+                orth_names = [f"PC{j+1}_orth" for j in range(n_orth)]
+                col_names = orth_names + col_names
+
+            # --- per-pole loadings DataFrame (all categories) ---
+            rows = []
+            mi_tuples = []
+            for i, (c, pos_label, neg_label) in enumerate(all_row_data):
+                rows.append(pos_loadings_all[i])
+                mi_tuples.append((c, pos_label, "pos"))
+                rows.append(neg_loadings_all[i])
+                mi_tuples.append((c, neg_label, "neg"))
+
+            mi = pd.MultiIndex.from_tuples(mi_tuples, names=["category", "sentence", "pole"])
+            df_loadings = pd.DataFrame(rows, index=mi, columns=col_names)
+
+            # --- per-category mean and SD loadings (all categories) ---
+            stat_data = {}
+            for c in self.polar_cats:
+                mask = cat_arr == c
+                stat_data[(c, "pos", "mean")] = pos_loadings_all[mask].mean(axis=0)
+                stat_data[(c, "pos", "sd")]   = pos_loadings_all[mask].std(axis=0)
+                stat_data[(c, "neg", "mean")] = neg_loadings_all[mask].mean(axis=0)
+                stat_data[(c, "neg", "sd")]   = neg_loadings_all[mask].std(axis=0)
+
+            df_means = pd.DataFrame(stat_data, index=col_names).T
+            df_means.index = pd.MultiIndex.from_tuples(df_means.index, names=["category", "pole", "stat"])
+
+            n_prepended = n_orth if orthogonalize_pc1 else 0
+            ev_index = col_names[n_prepended:]
+            ev_series = pd.Series(explained_var, index=ev_index, name="explained_variance")
+
+            results[cat] = {
+                "loadings": df_loadings,
+                "category_means": df_means,
+                "explained_variance": ev_series,
+            }
+
+        return results
 
     def orthogonalize(
         self,
