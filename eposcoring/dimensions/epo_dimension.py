@@ -257,7 +257,6 @@ class EPODimension(SemanticDimension):
         target_cat: str,
         n_pca_components: int = 10,
         center: bool = True,
-        reg: float = 1e-4,
     ) -> dict:
         """PCA → LDA pipeline for discriminating a target polar_cat from the rest.
 
@@ -289,8 +288,9 @@ class EPODimension(SemanticDimension):
                         Must be present in self.polar_cats.
             n_pca_components: Number of PCA components fed into LDA. Default 10.
             center: Whether to mean-centre the differential matrix before PCA.
-            reg: Ridge regularisation added to the within-class scatter matrix
-                 to guard against near-singularity. Default 1e-4.
+                    Regularisation is handled automatically via Ledoit-Wolf
+                    shrinkage inside sklearn's LDA (solver='lsqr',
+                    shrinkage='auto').
 
         Returns:
             dict with keys:
@@ -375,38 +375,16 @@ class EPODimension(SemanticDimension):
         X_lda = np.array(X_lda_rows)        # (2 * n_total_pairs, k)
         y_lda = np.array(y_lda)
 
-        # ── 4. Equal-covariance LDA (3 classes → 2 discriminant axes) ─────────
+        # ── 4. LDA (3 classes → 2 discriminant axes) ─────────────────────────
+        from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+
         classes = [0, 1, 2]
         class_labels = {0: "neg_target", 1: "pos_target", 2: "nuisance"}
-        overall_mean = X_lda.mean(axis=0)
 
-        S_W = np.zeros((k, k))
-        S_B = np.zeros((k, k))
-        lda_class_means = {}
+        lda = LinearDiscriminantAnalysis(solver="eigen", shrinkage="auto", n_components=2)
+        lda.fit(X_lda, y_lda)
 
-        for c in classes:
-            X_c = X_lda[y_lda == c]
-            n_c = len(X_c)
-            mu_c = X_c.mean(axis=0)
-            lda_class_means[c] = mu_c
-
-            S_W += (X_c - mu_c).T @ (X_c - mu_c)
-
-            diff_b = (mu_c - overall_mean).reshape(-1, 1)
-            S_B += n_c * (diff_b @ diff_b.T)
-
-        S_W += reg * np.eye(k)              # ridge regularisation
-
-        M = np.linalg.solve(S_W, S_B)      # numerically prefer over explicit inv
-        eigenvalues, eigenvectors = np.linalg.eig(M)
-        eigenvalues = eigenvalues.real
-        eigenvectors = eigenvectors.real
-
-        order = np.argsort(eigenvalues)[::-1]
-        eigenvalues = eigenvalues[order]
-        eigenvectors = eigenvectors[:, order]
-
-        ld_vecs = eigenvectors[:, :2].T     # (2, k) — rows are LD1 and LD2
+        ld_vecs = lda.scalings_[:, :2].T.copy()    # (2, k) — rows are LD1 and LD2
 
         # normalise
         for j in range(2):
@@ -415,6 +393,7 @@ class EPODimension(SemanticDimension):
                 ld_vecs[j] /= norm
 
         # sign convention: pos_target scores higher than neg_target on each LD
+        lda_class_means = {int(c): lda.means_[i] for i, c in enumerate(lda.classes_)}
         for j in range(2):
             if lda_class_means[1] @ ld_vecs[j] < lda_class_means[0] @ ld_vecs[j]:
                 ld_vecs[j] = -ld_vecs[j]
@@ -442,9 +421,8 @@ class EPODimension(SemanticDimension):
             df_class_means.index, names=["class", "stat"]
         )
 
-        total_ev = eigenvalues[:2].sum()
         ev_ratio = pd.Series(
-            eigenvalues[:2] / total_ev if total_ev > 0 else [0.5, 0.5],
+            lda.explained_variance_ratio_[:2],
             index=col_names,
             name="eigenvalue_ratio",
         )

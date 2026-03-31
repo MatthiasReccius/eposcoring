@@ -33,7 +33,7 @@ _CAT_COLORS = [
 
 
 def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
-                  n_pca_components, reg, eval_results):
+                  n_pca_components, eval_results):
     """Render a single LDA subplot into ax."""
     _C_POS      = "#0EA622"   # dark green  — target positive
     _C_NEG      = "#EA1616"   # red         — target negative
@@ -111,7 +111,6 @@ def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
         res      = epo_dim.analyze_polar_pairs_pca_lda(
             target_cat=target_cat,
             n_pca_components=n_pca_components,
-            reg=reg,
         )
         proj     = res["projections"]
         train_cm = res["class_means"]
@@ -162,7 +161,7 @@ def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
     ax.legend(handles=handles, fontsize=10, loc="best", framealpha=0.6)
 
 
-def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10, reg=1e-4,
+def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10,
                       figsize=None, eval_results=None):
     """Interactive LDA plot with a dropdown to select the target category.
 
@@ -175,7 +174,6 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10, reg=1e-4,
         target_cats:       Categories to offer in the dropdown.
                            Defaults to epo_dim.polar_cats.
         n_pca_components:  Passed to analyze_polar_pairs_pca_lda (train only).
-        reg:               Ridge regularisation (train only).
         figsize:           Figure size tuple. Defaults to (7, 6).
         eval_results:      Optional dict {target_cat: eval_result_dict}.
     """
@@ -205,7 +203,7 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10, reg=1e-4,
         with out:
             out.clear_output(wait=True)
             _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
-                          n_pca_components, reg, eval_results)
+                          n_pca_components, eval_results)
             fig.tight_layout()
             display(fig)
 
