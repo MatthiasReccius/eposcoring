@@ -1,0 +1,219 @@
+"""
+plot_lda_all_cats(epo_dim, target_cats)
+
+Runs analyze_polar_pairs_pca_lda for every target_cat and produces a
+summary figure with one subplot per target_cat.
+
+Each subplot shows:
+  • Individual pole projections as scatter points
+    – shape:  ^ pos  |  v neg
+    – colour: one per category (target highlighted, others muted)
+  • Class mean markers (X) for neg_target, pos_target, nuisance
+  • Error bars (±1 SD) on each class mean
+  • Eigenvalue ratio as subplot title annotation
+"""
+
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
+import ipywidgets as widgets
+from IPython.display import display
+
+
+_POLE_MARKERS = {"pos": "^", "neg": "v"}
+
+# colours cycling for categories; target gets full saturation, others are muted
+_CAT_COLORS = [
+    "#2196F3",  # blue
+    "#E53935",  # red
+    "#43A047",  # green
+    "#FB8C00",  # orange
+    "#8E24AA",  # purple
+]
+
+
+def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
+                  n_pca_components, reg, eval_results):
+    """Render a single LDA subplot into ax."""
+    _C_POS      = "#0EA622"   # dark green  — target positive
+    _C_NEG      = "#EA1616"   # red         — target negative
+    _C_NUISANCE = "#369CF0"   # light blue  — nuisance
+
+    class_label_style = {
+        "neg_target": dict(color=_C_NEG,      marker="o", s=220, zorder=6),
+        "pos_target": dict(color=_C_POS,      marker="o", s=220, zorder=6),
+        "nuisance":   dict(color=_C_NUISANCE, marker="X", s=220, zorder=6),
+    }
+
+    ax.cla()
+
+    if eval_results is not None:
+        # ── OOS mode ──────────────────────────────────────────────────────────
+        ev       = eval_results[target_cat]
+        scores   = ev["scores"]
+        eval_cm  = ev["class_summary"]
+        train_cm = ev["train_class_means"]
+
+        for _, row in scores.iterrows():
+            cat  = row["polar_cat"]
+            pole = row["pole"]
+            if cat == target_cat:
+                color = _C_POS if pole == "pos" else _C_NEG
+                alpha = 0.80
+            else:
+                color, alpha = _C_NUISANCE, 0.60
+            ax.scatter(
+                row["LD1"], row["LD2"],
+                color=color,
+                marker=_POLE_MARKERS[pole],
+                alpha=alpha, s=90, linewidths=0,
+            )
+
+        for cls, style in class_label_style.items():
+            if (cls, "mean") not in train_cm.index:
+                continue
+            mean_row = train_cm.loc[(cls, "mean")]
+            sd_row   = train_cm.loc[(cls, "sd")]
+            ax.scatter(mean_row["LD1"], mean_row["LD2"], **style)
+            ax.errorbar(
+                mean_row["LD1"], mean_row["LD2"],
+                xerr=sd_row["LD1"], yerr=sd_row["LD2"],
+                fmt="none", color=style["color"],
+                alpha=0.6, capsize=4, linewidth=1.2, zorder=5,
+            )
+            ax.annotate(cls, (mean_row["LD1"], mean_row["LD2"]),
+                        xytext=(5, 4), textcoords="offset points",
+                        fontsize=10, color=style["color"])
+
+        for cls, style in class_label_style.items():
+            if (cls, "mean") not in eval_cm.index:
+                continue
+            mean_row = eval_cm.loc[(cls, "mean")]
+            sd_row   = eval_cm.loc[(cls, "sd")]
+            ax.scatter(mean_row["LD1"], mean_row["LD2"],
+                       color="white", marker=style["marker"],
+                       s=style["s"], zorder=style["zorder"],
+                       edgecolors=style["color"], linewidths=1.8)
+            ax.errorbar(
+                mean_row["LD1"], mean_row["LD2"],
+                xerr=sd_row["LD1"], yerr=sd_row["LD2"],
+                fmt="none", color=style["color"],
+                alpha=0.4, capsize=4, linewidth=1.2,
+                linestyle="dashed", zorder=5,
+            )
+
+        ax.set_xlabel("LD1", fontsize=12)
+        ax.set_ylabel("LD2", fontsize=12)
+        ax.set_title(f"target: {target_cat}  [val]", fontsize=13, fontweight="bold")
+
+    else:
+        # ── training mode ─────────────────────────────────────────────────────
+        res      = epo_dim.analyze_polar_pairs_pca_lda(
+            target_cat=target_cat,
+            n_pca_components=n_pca_components,
+            reg=reg,
+        )
+        proj     = res["projections"]
+        train_cm = res["class_means"]
+        ev_ratio = res["eigenvalue_ratio"]
+
+        for (cat, sent, pole), row in proj.iterrows():
+            if cat == target_cat:
+                color = _C_POS if pole == "pos" else _C_NEG
+                alpha = 0.85
+            else:
+                color, alpha = _C_NUISANCE, 0.60
+            ax.scatter(
+                row["LD1"], row["LD2"],
+                color=color,
+                marker=_POLE_MARKERS[pole],
+                alpha=alpha, s=90, linewidths=0,
+            )
+
+        for cls, style in class_label_style.items():
+            if (cls, "mean") not in train_cm.index:
+                continue
+            mean_row = train_cm.loc[(cls, "mean")]
+            sd_row   = train_cm.loc[(cls, "sd")]
+            ax.scatter(mean_row["LD1"], mean_row["LD2"], **style)
+            ax.errorbar(
+                mean_row["LD1"], mean_row["LD2"],
+                xerr=sd_row["LD1"], yerr=sd_row["LD2"],
+                fmt="none", color=style["color"],
+                alpha=0.6, capsize=4, linewidth=1.2, zorder=5,
+            )
+            ax.annotate(cls, (mean_row["LD1"], mean_row["LD2"]),
+                        xytext=(5, 4), textcoords="offset points",
+                        fontsize=10, color=style["color"])
+
+        ax.set_xlabel(f"LD1  ({ev_ratio['LD1']:.1%} between-class var)", fontsize=12)
+        ax.set_ylabel(f"LD2  ({ev_ratio['LD2']:.1%} between-class var)", fontsize=12)
+        ax.set_title(f"target: {target_cat}  [train]", fontsize=13, fontweight="bold")
+
+    ax.axhline(0, color="lightgrey", lw=0.8, ls="--")
+    ax.axvline(0, color="lightgrey", lw=0.8, ls="--")
+    ax.tick_params(labelsize=11)
+
+    handles = [
+        mpatches.Patch(color=_C_POS,      label=f"{target_cat} pos"),
+        mpatches.Patch(color=_C_NEG,      label=f"{target_cat} neg"),
+        mpatches.Patch(color=_C_NUISANCE, label="nuisance"),
+    ]
+    ax.legend(handles=handles, fontsize=10, loc="best", framealpha=0.6)
+
+
+def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10, reg=1e-4,
+                      figsize=None, eval_results=None):
+    """Interactive LDA plot with a dropdown to select the target category.
+
+    Two modes:
+      • Training (eval_results=None): computes LDA internally.
+      • OOS (eval_results provided): visualises pre-computed results.
+
+    Args:
+        epo_dim:           EPODimension instance.
+        target_cats:       Categories to offer in the dropdown.
+                           Defaults to epo_dim.polar_cats.
+        n_pca_components:  Passed to analyze_polar_pairs_pca_lda (train only).
+        reg:               Ridge regularisation (train only).
+        figsize:           Figure size tuple. Defaults to (7, 6).
+        eval_results:      Optional dict {target_cat: eval_result_dict}.
+    """
+    if target_cats is None:
+        target_cats = epo_dim.polar_cats
+
+    if eval_results is not None:
+        plotted_cats = [cat for cat in target_cats if cat in eval_results]
+        if not plotted_cats:
+            raise ValueError(
+                f"No target_cat found in eval_results.\n"
+                f"  target_cats:       {list(target_cats)}\n"
+                f"  eval_results keys: {list(eval_results.keys())}"
+            )
+    else:
+        plotted_cats = list(target_cats)
+
+    all_cats  = epo_dim.polar_cats
+    cat_color = {c: _CAT_COLORS[i % len(_CAT_COLORS)] for i, c in enumerate(all_cats)}
+
+    fig, ax = plt.subplots(figsize=figsize or (7, 6))
+    plt.close(fig)
+
+    out = widgets.Output()
+
+    def _update(target_cat):
+        with out:
+            out.clear_output(wait=True)
+            _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
+                          n_pca_components, reg, eval_results)
+            fig.tight_layout()
+            display(fig)
+
+    dropdown = widgets.Dropdown(
+        options=plotted_cats,
+        description="Target:",
+        layout=widgets.Layout(width="200px"),
+    )
+    dropdown.observe(lambda change: _update(change["new"]), names="value")
+    display(widgets.VBox([dropdown, out]))
+    _update(plotted_cats[0])  # render initial selection
