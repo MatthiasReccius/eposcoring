@@ -80,6 +80,7 @@ def eval_lda_on_validation(
     lda_result: dict,
     target_cat: str,
     csv_path: str,
+    set_map: dict = None,
 ) -> dict:
     """Score validation sentences through already-fitted LDA axes.
 
@@ -88,6 +89,9 @@ def eval_lda_on_validation(
         lda_result:  Dict returned by epo_dim.analyze_polar_pairs_pca_lda().
         target_cat:  The category that was used as target when running LDA.
         csv_path:    Path to the validation CSV.
+        set_map:     Optional dict mapping integer set IDs to (polar_cat, pole)
+                     tuples, e.g. {1: ("substance", "pos"), ...}.
+                     Defaults to the built-in _SET_MAP.
 
     Returns:
         dict with keys:
@@ -98,13 +102,14 @@ def eval_lda_on_validation(
                              lda_class, MultiIndex (class, stat)
             "train_class_means"  class_means from the lda_result for reference
     """
+    active_set_map = set_map if set_map is not None else _SET_MAP
     pca_comps = lda_result["pca_components"]         # (k, emb_dim)
     ld_vecs   = lda_result["lda_vectors_pca"]        # (2, k)
 
     # ── load CSV ──────────────────────────────────────────────────────────────
     df = pd.read_csv(csv_path)
-    df["polar_cat"] = df["set"].map(lambda s: _SET_MAP.get(s, (None, None))[0])
-    df["pole"]      = df["set"].map(lambda s: _SET_MAP.get(s, (None, None))[1])
+    df["polar_cat"] = df["set"].map(lambda s: active_set_map.get(s, (None, None))[0])
+    df["pole"]      = df["set"].map(lambda s: active_set_map.get(s, (None, None))[1])
 
     # assign LDA class label
     def _lda_class(row):
