@@ -65,7 +65,7 @@ def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
             ax.scatter(
                 row["LD1"], row["LD2"],
                 color=color,
-                marker=_POLE_MARKERS[pole],
+                marker=_POLE_MARKERS.get(pole, "o"),
                 alpha=alpha, s=90, linewidths=0,
             )
 
@@ -125,7 +125,7 @@ def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
             ax.scatter(
                 row["LD1"], row["LD2"],
                 color=color,
-                marker=_POLE_MARKERS[pole],
+                marker=_POLE_MARKERS.get(pole, "o"),
                 alpha=alpha, s=90, linewidths=0,
             )
 
