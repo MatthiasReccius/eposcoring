@@ -39,6 +39,65 @@ _SET_MAP = {
 }
 
 
+def _load_and_assign_poles(csv_path: str, active_set_map: dict):
+    """Load the validation CSV and add polar_cat/pole columns from active_set_map."""
+    df = pd.read_csv(csv_path)
+    df["polar_cat"] = df["set"].map(lambda s: active_set_map.get(s, (None, None))[0])
+    df["pole"]      = df["set"].map(lambda s: active_set_map.get(s, (None, None))[1])
+    return df
+
+
+def _eval_single_cat(df, embs, lda_result: dict, target_cat: str) -> dict:
+    """Project pre-computed embeddings through one cat's LDA axes and summarize.
+
+    Args:
+        df:         DataFrame with polar_cat/pole columns already set.
+        embs:       ndarray (n, emb_dim) — already-embedded sentences.
+        lda_result: Dict returned by analyze_polar_pairs_pca_lda for target_cat.
+        target_cat: The category being evaluated.
+
+    Returns the standard eval_result dict.
+    """
+    pca_comps = lda_result["pca_components"]
+    ld_vecs   = lda_result["lda_vectors_pca"]
+
+    df = df.copy()
+
+    def _lda_class(row):
+        if row["polar_cat"] == target_cat:
+            return "pos_target" if row["pole"] == "pos" else "neg_target"
+        return "nuisance"
+
+    df["lda_class"] = df.apply(_lda_class, axis=1)
+
+    pca_proj = embs @ pca_comps.T
+    ld_proj  = pca_proj @ ld_vecs.T
+
+    df["LD1"] = ld_proj[:, 0]
+    df["LD2"] = ld_proj[:, 1]
+
+    stat_rows = {}
+    for cls in ["neg_target", "pos_target", "nuisance"]:
+        mask = df["lda_class"] == cls
+        vals = ld_proj[mask.values]
+        if len(vals) == 0:
+            continue
+        stat_rows[(cls, "mean")] = vals.mean(axis=0)
+        stat_rows[(cls, "sd")]   = vals.std(axis=0)
+        stat_rows[(cls, "min")]  = vals.min(axis=0)
+        stat_rows[(cls, "max")]  = vals.max(axis=0)
+
+    df_summary = pd.DataFrame(stat_rows, index=["LD1", "LD2"]).T
+    df_summary.index = pd.MultiIndex.from_tuples(df_summary.index, names=["class", "stat"])
+
+    return {
+        "scores": df[["id", "set", "set_label", "polar_cat", "pole",
+                       "lda_class", "sentence", "LD1", "LD2"]],
+        "class_summary": df_summary,
+        "train_class_means": lda_result["class_means"],
+    }
+
+
 def _embed_sentences(sentences, epo_dim):
     """Mean-pool non-padding tokens over the configured layers.
 
@@ -151,6 +210,76 @@ def eval_lda_on_validation(
                        "lda_class", "sentence", "LD1", "LD2"]],
         "class_summary": df_summary,
         "train_class_means": lda_result["class_means"],
+    }
+
+
+def eval_lda_all_cats_on_validation(
+    epo_dim,
+    lda_results_dict: dict,
+    csv_path: str,
+    set_map: dict = None,
+) -> dict:
+    """Evaluate all categories simultaneously on the validation CSV.
+
+    Embeds validation sentences once, then projects through each category's
+    LDA axes.
+
+    Args:
+        epo_dim:          EPODimension instance.
+        lda_results_dict: Dict mapping cat name → lda_result, as returned by
+                          analyze_polar_pairs_pca_lda_all().
+        csv_path:         Path to the validation CSV.
+        set_map:          Optional custom set-ID → (polar_cat, pole) mapping.
+                          Defaults to the built-in _SET_MAP.
+
+    Returns:
+        dict mapping each cat name to its eval_result dict — directly
+        passable to plot_lda_all_cats(eval_results=...).
+    """
+    active_set_map = set_map if set_map is not None else _SET_MAP
+    df = _load_and_assign_poles(csv_path, active_set_map)
+
+    print(f"Embedding {len(df)} validation sentences…")
+    embs = _embed_sentences(df["sentence"].tolist(), epo_dim)
+
+    return {
+        cat: _eval_single_cat(df, embs, lda_result, cat)
+        for cat, lda_result in lda_results_dict.items()
+    }
+
+
+def eval_lda_all_cats_on_validation(
+    epo_dim,
+    lda_results_dict: dict,
+    csv_path: str,
+    set_map: dict = None,
+) -> dict:
+    """Evaluate all categories simultaneously on the validation CSV.
+
+    Embeds validation sentences once, then projects through each category's
+    LDA axes.
+
+    Args:
+        epo_dim:          EPODimension instance.
+        lda_results_dict: Dict mapping cat name → lda_result, as returned by
+                          analyze_polar_pairs_pca_lda_all().
+        csv_path:         Path to the validation CSV.
+        set_map:          Optional custom set-ID → (polar_cat, pole) mapping.
+                          Defaults to the built-in _SET_MAP.
+
+    Returns:
+        dict mapping each cat name to its eval_result dict — directly
+        passable to plot_lda_all_cats(eval_results=...).
+    """
+    active_set_map = set_map if set_map is not None else _SET_MAP
+    df = _load_and_assign_poles(csv_path, active_set_map)
+
+    print(f"Embedding {len(df)} validation sentences…")
+    embs = _embed_sentences(df["sentence"].tolist(), epo_dim)
+
+    return {
+        cat: _eval_single_cat(df, embs, lda_result, cat)
+        for cat, lda_result in lda_results_dict.items()
     }
 
 

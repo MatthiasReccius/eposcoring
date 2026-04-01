@@ -309,18 +309,68 @@ class EPODimension(SemanticDimension):
                 "pca_components"         ndarray (n_pca_components, emb_dim)
                 "pca_explained_variance" ndarray of per-PC variance fractions
         """
-        import pandas as pd
-
         if self.polar_cats is None or self.polar_pairs is None:
             raise ValueError("polar_cats and polar_pairs must be set before calling analyze_polar_pairs_pca_lda.")
         if target_cat not in self.polar_cats:
             raise ValueError(f"target_cat '{target_cat}' not found in polar_cats {self.polar_cats}.")
 
+        P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats = \
+            self._embed_and_project_pca(n_pca_components, center)
+
+        return self._fit_lda_for_target(
+            target_cat, P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats
+        )
+
+    def analyze_polar_pairs_pca_lda_all(
+        self,
+        n_pca_components: int = 10,
+        center: bool = True,
+    ) -> dict:
+        """PCA → LDA for all polar_cats simultaneously.
+
+        Embeds poles and runs PCA once, then fits a separate 3-class LDA
+        for each category in polar_cats.
+
+        Args:
+            n_pca_components: Number of PCA components fed into each LDA.
+            center: Whether to mean-centre the differential matrix before PCA.
+
+        Returns:
+            dict mapping each polar_cat name to its lda_result dict
+            (same structure as analyze_polar_pairs_pca_lda).
+        """
+        if self.polar_cats is None or self.polar_pairs is None:
+            raise ValueError("polar_cats and polar_pairs must be set before calling analyze_polar_pairs_pca_lda_all.")
+
+        P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats = \
+            self._embed_and_project_pca(n_pca_components, center)
+
+        return {
+            cat: self._fit_lda_for_target(
+                cat, P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats
+            )
+            for cat in self.polar_cats
+        }
+
+    def _embed_and_project_pca(
+        self,
+        n_pca_components: int,
+        center: bool,
+    ):
+        """Embed all polar pairs, run PCA on differentials, return signed PCA projections.
+
+        Returns:
+            P_pca:            (n_total_pairs, k) — signed positive-pole projections
+            N_pca:            (n_total_pairs, k) — signed negative-pole projections
+            pca_comps_signed: (k, emb_dim)
+            explained_var:    (k,) fraction of variance per PC
+            all_row_data:     list of (cat, pos_label, neg_label)
+            all_cats:         list of category strings, one per pair
+        """
         self.language_model.model.to(self.device)
 
-        # ── 1. Embed all poles ────────────────────────────────────────────────
         all_pos_embeds, all_neg_embeds = [], []
-        all_row_data = []   # (cat, pos_label, neg_label)
+        all_row_data = []
         all_cats = []
 
         for cat, pairs in zip(self.polar_cats, self.polar_pairs):
@@ -332,36 +382,49 @@ class EPODimension(SemanticDimension):
                 all_row_data.append((cat, pos_tuple[0][:60].rstrip(), neg_tuple[0][:60].rstrip()))
                 all_cats.append(cat)
 
-        P_all = np.array(all_pos_embeds)   # (n_total_pairs, emb_dim)
+        P_all = np.array(all_pos_embeds)
         N_all = np.array(all_neg_embeds)
-        cat_arr = np.array(all_cats)
 
-        # ── 2. PCA on pooled differentials ────────────────────────────────────
         X_diff = P_all - N_all
         if center:
             X_diff = X_diff - X_diff.mean(axis=0)
         _, S, Vt = np.linalg.svd(X_diff, full_matrices=False)
 
-        if(len(S) < n_pca_components):
+        if len(S) < n_pca_components:
             print(f"Too many components, n_pca_components reduced to {len(S)} to avoid singular covariance matrix.")
 
         k = min(n_pca_components, len(S))
-        pca_comps = Vt[:k]                  # (k, emb_dim)
+        pca_comps = Vt[:k]
         explained_var = S[:k] ** 2 / np.sum(S ** 2)
 
-        # project individual poles into PCA space
-        P_pca = P_all @ pca_comps.T         # (n_total_pairs, k)
+        P_pca = P_all @ pca_comps.T
         N_pca = N_all @ pca_comps.T
 
-        # sign convention: positive poles score higher on each PC
         signs = np.where(P_pca.mean(axis=0) >= N_pca.mean(axis=0), 1.0, -1.0)
         P_pca = P_pca * signs
         N_pca = N_pca * signs
         pca_comps_signed = pca_comps * signs[:, np.newaxis]
 
-        # ── 3. Build LDA input (individual poles, not differentials) ──────────
-        X_lda_rows, y_lda, lda_row_meta = [], [], []
+        return P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats
 
+    def _fit_lda_for_target(
+        self,
+        target_cat: str,
+        P_pca,
+        N_pca,
+        pca_comps_signed,
+        explained_var,
+        all_row_data,
+        all_cats,
+    ) -> dict:
+        """Fit a 3-class LDA for one target_cat vs nuisance on pre-projected PCA data.
+
+        Returns the same dict structure as analyze_polar_pairs_pca_lda.
+        """
+        import pandas as pd
+        from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+
+        X_lda_rows, y_lda, lda_row_meta = [], [], []
         for i, (cat, pos_label, neg_label) in enumerate(all_row_data):
             is_target = (cat == target_cat)
             X_lda_rows.append(P_pca[i])
@@ -372,11 +435,8 @@ class EPODimension(SemanticDimension):
             y_lda.append(0 if is_target else 2)
             lda_row_meta.append((cat, neg_label, "neg"))
 
-        X_lda = np.array(X_lda_rows)        # (2 * n_total_pairs, k)
+        X_lda = np.array(X_lda_rows)
         y_lda = np.array(y_lda)
-
-        # ── 4. LDA (3 classes → 2 discriminant axes) ─────────────────────────
-        from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 
         classes = [0, 1, 2]
         class_labels = {0: "neg_target", 1: "pos_target", 2: "nuisance"}
@@ -384,33 +444,28 @@ class EPODimension(SemanticDimension):
         lda = LinearDiscriminantAnalysis(solver="eigen", shrinkage="auto", n_components=2)
         lda.fit(X_lda, y_lda)
 
-        ld_vecs = lda.scalings_[:, :2].T.copy()    # (2, k) — rows are LD1 and LD2
+        ld_vecs = lda.scalings_[:, :2].T.copy()
 
-        # normalise
         for j in range(2):
             norm = np.linalg.norm(ld_vecs[j])
             if norm > 1e-10:
                 ld_vecs[j] /= norm
 
-        # sign convention: pos_target scores higher than neg_target on each LD
         lda_class_means = {int(c): lda.means_[i] for i, c in enumerate(lda.classes_)}
         for j in range(2):
             if lda_class_means[1] @ ld_vecs[j] < lda_class_means[0] @ ld_vecs[j]:
                 ld_vecs[j] = -ld_vecs[j]
 
-        # ── 5. Project and build output DataFrames ────────────────────────────
-        proj = X_lda @ ld_vecs.T            # (2 * n_total_pairs, 2)
         col_names = ["LD1", "LD2"]
+        proj = X_lda @ ld_vecs.T
 
         mi = pd.MultiIndex.from_tuples(lda_row_meta, names=["category", "sentence", "pole"])
         df_proj = pd.DataFrame(proj, index=mi, columns=col_names)
 
-        # class stats in LD space — mean, SD, min, max per class
-        # rows: MultiIndex (class_label, stat); cols: LD1, LD2
         stat_rows = {}
         for c in classes:
             lbl = class_labels[c]
-            X_c_proj = X_lda[y_lda == c] @ ld_vecs.T   # (n_c, 2)
+            X_c_proj = X_lda[y_lda == c] @ ld_vecs.T
             stat_rows[(lbl, "mean")] = X_c_proj.mean(axis=0)
             stat_rows[(lbl, "sd")]   = X_c_proj.std(axis=0)
             stat_rows[(lbl, "min")]  = X_c_proj.min(axis=0)
@@ -427,8 +482,7 @@ class EPODimension(SemanticDimension):
             name="eigenvalue_ratio",
         )
 
-        # LD directions back-projected to full embedding space
-        lda_vecs_emb = ld_vecs @ pca_comps_signed   # (2, emb_dim)
+        lda_vecs_emb = ld_vecs @ pca_comps_signed
 
         return {
             "projections": df_proj,

@@ -33,7 +33,7 @@ _CAT_COLORS = [
 
 
 def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
-                  n_pca_components, eval_results):
+                  lda_result, eval_results):
     """Render a single LDA subplot into ax."""
     _C_POS      = "#0EA622"   # dark green  — target positive
     _C_NEG      = "#EA1616"   # red         — target negative
@@ -108,10 +108,7 @@ def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
 
     else:
         # ── training mode ─────────────────────────────────────────────────────
-        res      = epo_dim.analyze_polar_pairs_pca_lda(
-            target_cat=target_cat,
-            n_pca_components=n_pca_components,
-        )
+        res      = lda_result
         proj     = res["projections"]
         train_cm = res["class_means"]
         ev_ratio = res["eigenvalue_ratio"]
@@ -166,16 +163,25 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10,
     """Interactive LDA plot with a dropdown to select the target category.
 
     Two modes:
-      • Training (eval_results=None): computes LDA internally.
+      • Training (eval_results=None): calls analyze_polar_pairs_pca_lda_all
+        once, caches per-cat LDA results, and returns the results dict so it
+        can be passed directly to eval_lda_all_cats_on_validation — no need
+        to call analyze_polar_pairs_pca_lda again.
       • OOS (eval_results provided): visualises pre-computed results.
 
     Args:
         epo_dim:           EPODimension instance.
         target_cats:       Categories to offer in the dropdown.
                            Defaults to epo_dim.polar_cats.
-        n_pca_components:  Passed to analyze_polar_pairs_pca_lda (train only).
+        n_pca_components:  Passed to analyze_polar_pairs_pca_lda_all (train
+                           mode only; ignored when eval_results is provided).
         figsize:           Figure size tuple. Defaults to (7, 6).
         eval_results:      Optional dict {target_cat: eval_result_dict}.
+
+    Returns:
+        Training mode: dict {target_cat: lda_result} from
+            analyze_polar_pairs_pca_lda_all.
+        OOS mode: None.
     """
     if target_cats is None:
         target_cats = epo_dim.polar_cats
@@ -188,8 +194,12 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10,
                 f"  target_cats:       {list(target_cats)}\n"
                 f"  eval_results keys: {list(eval_results.keys())}"
             )
+        lda_results = None
     else:
         plotted_cats = list(target_cats)
+        lda_results = epo_dim.analyze_polar_pairs_pca_lda_all(
+            n_pca_components=n_pca_components
+        )
 
     all_cats  = epo_dim.polar_cats
     cat_color = {c: _CAT_COLORS[i % len(_CAT_COLORS)] for i, c in enumerate(all_cats)}
@@ -200,10 +210,11 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10,
     out = widgets.Output()
 
     def _update(target_cat):
+        lda_result = lda_results.get(target_cat) if lda_results is not None else None
         with out:
             out.clear_output(wait=True)
             _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
-                          n_pca_components, eval_results)
+                          lda_result, eval_results)
             fig.tight_layout()
             display(fig)
 
@@ -215,3 +226,4 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10,
     dropdown.observe(lambda change: _update(change["new"]), names="value")
     display(widgets.VBox([dropdown, out]))
     _update(plotted_cats[0])  # render initial selection
+    return lda_results
