@@ -556,6 +556,11 @@ EPO_DIMENSIONS = {
             (("Housing starts surged {mask_token}, the largest monthly increase in {mask_token}.", 0, 50), ("Housing starts plunged {mask_token}, the largest monthly decrease in {mask_token}.", 0, 50)),
             (("The Beige Book reports across all twelve Districts noted strong activity.", 0, 50), ("The Beige Book reports across all twelve Districts noted weak activity.", 0, 50)),
             (("Export volumes expanded {mask_token} in the quarter, consistent with improving demand conditions.", 0, 50), ("Export volumes declined {mask_token} in the quarter, consistent with weakening demand conditions.", 0, 50)),
+            (("Job openings rose to {mask_token}, pointing to strong underlying demand for labor.", 0, 50), ("Job openings fell to {mask_token}, pointing to a significant cooling in labor demand.", 0, 50)),
+            (("Real disposable personal income grew {mask_token}, supporting continued household spending.", 0, 50), ("Real disposable personal income declined {mask_token}, reducing the financial cushion available to households.", 0, 50)),
+            (("Industrial production rose {mask_token}, with gains spread across manufacturing and mining.", 0, 50), ("Industrial production fell {mask_token}, with declines spread across manufacturing and mining.", 0, 50)),
+            (("Consumer confidence rose to {mask_token}, its highest reading since {mask_token}.", 0, 50), ("Consumer confidence fell to {mask_token}, its lowest reading since {mask_token}.", 0, 50)),
+            (("The unemployment rate edged down to {mask_token}.", 0, 50), ("The unemployment rate climbed to {mask_token}.", 0, 50)),
             ],
 
             [
@@ -565,17 +570,22 @@ EPO_DIMENSIONS = {
             (("Producer price inflation eased to {mask_token} year-over-year, pointing to diminishing pressures on consumer prices.", 0, 50), ("Producer price inflation climbed to {mask_token} year-over-year, pointing to increasing pressures on consumer prices.", 0, 50)),
             (("The diffusion index of CPI components rising faster than {mask_token} fell to its lowest level since 2020, indicating that inflation is becoming less broad-based.", 0, 50), ("The share of CPI components rising faster than {mask_token} increased to {mask_token}, indicating that inflation has become very broadly distributed.", 0, 50)),
             (("Shelter cost inflation decelerated meaningfully, falling to a {mask_token} annual rate.", 0, 50), ("Shelter inflation accelerated meaningfully, rising to a {mask_token} annual rate.", 0, 50)),
-            (("Unit labor cost growth slowed to {mask_token} annualized in the second quarter, below the pace consistent with {mask_token} inflation.", 0, 50), ("Unit labor cost growth accelerated to {mask_token} annualized in the first quarter, a pace well in excess of that consistent with {mask_token} inflation.", 0, 50)),
+            (("Unit labor cost growth slowed to {mask_token} annualized, below the pace consistent with {mask_token} inflation.", 0, 50), ("Unit labor cost growth accelerated to {mask_token} annualized, a pace well in excess of that consistent with {mask_token} inflation.", 0, 50)),
             (("Global supply chain pressures are low.", 0, 50), ("Global supply chain pressures are elevated.", 0, 50)),
             (("Supercore services inflation, which is sensitive to labor costs, declined to {mask_token}.", 0, 50), ("Supercore services inflation, which is sensitive to labor costs, rose to {mask_token}.", 0, 50)),
-            (("Our staff's inflation forecast has been revised downward.", 0, 50), ("Our staff's inflation forecast has been revised upward.", 0, 50)),
+            (("Our inflation forecast has been revised downward.", 0, 50), ("Our inflation forecast has been revised upward.", 0, 50)),
+            (("Core goods prices fell {mask_token}, extending their disinflationary trend.", 0, 50), ("Core goods prices rose {mask_token}, reversing their disinflationary trend.", 0, 50)),
+            (("Energy prices declined {mask_token}, providing a tailwind to headline disinflation.", 0, 50), ("Energy prices surged {mask_token}, providing upward impetus to headline inflation.", 0, 50)),
+            (("Wage growth decelerated to {mask_token}, a pace consistent with the inflation objective.", 0, 50), ("Wage growth accelerated to {mask_token}, a pace inconsistent with the inflation objective.", 0, 50)),
+            (("Import prices declined, easing pressure on the domestic price level.", 0, 50), ("Import prices surged, adding pressure to the domestic price level.", 0, 50)),
+            (("Inflation has become less persistent, reducing the risk of a wage-price spiral.", 0, 50), ("Inflation has become more persistent, raising the risk of a wage-price spiral.", 0, 50)),
             ],
         ],
         "layers": [-1],
         "concatenate_blocks": True,
         "make_orthogonal_to": [],
     },
-
+    
     "epo_dim_agency": {
         "sent_pos": "",
         "sent_neg": "",
