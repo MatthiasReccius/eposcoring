@@ -16,6 +16,7 @@ Each subplot shows:
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
+import matplotlib.colors as mcolors
 import ipywidgets as widgets
 from IPython.display import display
 
@@ -112,6 +113,22 @@ def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
         proj     = res["projections"]
         train_cm = res["class_means"]
         ev_ratio = res["eigenvalue_ratio"]
+        lda_2d   = res["lda_2d"]
+        cl_rates = res["classification_rates"]
+
+        # decision boundary
+        X2d = proj.values
+        pad = 0.5
+        xx, yy = np.meshgrid(
+            np.linspace(X2d[:, 0].min() - pad, X2d[:, 0].max() + pad, 300),
+            np.linspace(X2d[:, 1].min() - pad, X2d[:, 1].max() + pad, 300),
+        )
+        Z = lda_2d.predict(np.c_[xx.ravel(), yy.ravel()]).reshape(xx.shape)
+        cmap_bg = mcolors.ListedColormap([_C_NEG, _C_POS, _C_NUISANCE])
+        ax.contourf(xx, yy, Z, alpha=0.10, cmap=cmap_bg,
+                    levels=[-0.5, 0.5, 1.5, 2.5])
+        ax.contour(xx, yy, Z, colors="black", linewidths=0.8,
+                   linestyles="--", alpha=0.45, levels=[0.5, 1.5])
 
         for (cat, sent, pole), row in proj.iterrows():
             if cat == target_cat:
@@ -141,6 +158,13 @@ def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
             ax.annotate(cls, (mean_row["LD1"], mean_row["LD2"]),
                         xytext=(5, 4), textcoords="offset points",
                         fontsize=10, color=style["color"])
+
+        rate_str = "  |  ".join(
+            f"{k}: {v:.0%}" for k, v in cl_rates.items()
+        )
+        ax.text(0.01, 0.01, rate_str, transform=ax.transAxes, fontsize=8,
+                verticalalignment="bottom",
+                bbox=dict(boxstyle="round", facecolor="white", alpha=0.6))
 
         ax.set_xlabel(f"LD1  ({ev_ratio['LD1']:.1%} between-class var)", fontsize=12)
         ax.set_ylabel(f"LD2  ({ev_ratio['LD2']:.1%} between-class var)", fontsize=12)

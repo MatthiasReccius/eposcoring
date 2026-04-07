@@ -484,6 +484,26 @@ class EPODimension(SemanticDimension):
 
         lda_vecs_emb = ld_vecs @ pca_comps_signed
 
+        # --- Classification rates (evaluated in PCA space) ---
+        y_pred = lda.predict(X_lda)
+        classification_rates = pd.Series(
+            {
+                **{
+                    class_labels[c]: (y_pred[y_lda == c] == c).mean()
+                    for c in classes
+                    if (y_lda == c).sum() > 0
+                },
+                "overall": (y_pred == y_lda).mean(),
+            },
+            name="classification_rate",
+        )
+
+        # --- 2-D LDA for decision boundary visualization ---
+        # Refit LDA in LD1/LD2 space so DecisionBoundaryDisplay can be applied
+        # directly to the 2-D projections in a notebook.
+        lda_2d = LinearDiscriminantAnalysis(solver="svd", store_covariance=True)
+        lda_2d.fit(proj, y_lda)
+
         return {
             "projections": df_proj,
             "class_means": df_class_means,
@@ -492,6 +512,11 @@ class EPODimension(SemanticDimension):
             "eigenvalue_ratio": ev_ratio,
             "pca_components": pca_comps_signed,
             "pca_explained_variance": explained_var,
+            "classification_rates": classification_rates,
+            "lda_2d": lda_2d,
+            "y_pred": y_pred,
+            "y_true": y_lda,
+            "class_labels": class_labels,
         }
 
     def orthogonalize(
