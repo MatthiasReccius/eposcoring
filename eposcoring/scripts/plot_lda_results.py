@@ -32,9 +32,12 @@ _CAT_COLORS = [
     "#8E24AA",  # purple
 ]
 
+_LABEL_TO_INT = {"neg_target": 0, "pos_target": 1, "nuisance": 2}
+_INT_TO_LABEL = {0: "neg_target", 1: "pos_target", 2: "nuisance"}
+
 
 def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
-                  lda_result, eval_results):
+                  lda_result, eval_results, train_lda_result=None):
     """Render a single LDA subplot into ax."""
     _C_POS      = "#0EA622"   # dark green  — target positive
     _C_NEG      = "#EA1616"   # red         — target negative
@@ -54,6 +57,22 @@ def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
         scores   = ev["scores"]
         eval_cm  = ev["class_summary"]
         train_cm = ev["train_class_means"]
+
+        # decision boundary and OOS classification rates (requires lda_results)
+        if train_lda_result is not None:
+            lda_2d    = train_lda_result["lda_2d"]
+            X2d_oos   = scores[["LD1", "LD2"]].values
+            pad = 0.5
+            xx, yy = np.meshgrid(
+                np.linspace(X2d_oos[:, 0].min() - pad, X2d_oos[:, 0].max() + pad, 300),
+                np.linspace(X2d_oos[:, 1].min() - pad, X2d_oos[:, 1].max() + pad, 300),
+            )
+            Z = lda_2d.predict(np.c_[xx.ravel(), yy.ravel()]).reshape(xx.shape)
+            cmap_bg = mcolors.ListedColormap([_C_NEG, _C_POS, _C_NUISANCE])
+            ax.contourf(xx, yy, Z, alpha=0.10, cmap=cmap_bg,
+                        levels=[-0.5, 0.5, 1.5, 2.5])
+            ax.contour(xx, yy, Z, colors="black", linewidths=0.8,
+                       linestyles="--", alpha=0.45, levels=[0.5, 1.5])
 
         for _, row in scores.iterrows():
             cat  = row["polar_cat"]
@@ -102,6 +121,19 @@ def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
                 alpha=0.4, capsize=4, linewidth=1.2,
                 linestyle="dashed", zorder=5,
             )
+
+        if train_lda_result is not None:
+            y_true_oos = scores["lda_class"].map(_LABEL_TO_INT).values
+            y_pred_oos = lda_2d.predict(X2d_oos)
+            rate_dict = {
+                _INT_TO_LABEL[c]: (y_pred_oos[y_true_oos == c] == c).mean()
+                for c in [0, 1, 2] if (y_true_oos == c).sum() > 0
+            }
+            rate_dict["overall"] = (y_pred_oos == y_true_oos).mean()
+            rate_str = "  |  ".join(f"{k}: {v:.0%}" for k, v in rate_dict.items())
+            ax.text(0.01, 0.01, rate_str, transform=ax.transAxes, fontsize=8,
+                    verticalalignment="bottom",
+                    bbox=dict(boxstyle="round", facecolor="white", alpha=0.6))
 
         ax.set_xlabel("LD1", fontsize=12)
         ax.set_ylabel("LD2", fontsize=12)
@@ -183,7 +215,7 @@ def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
 
 
 def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10,
-                      figsize=None, eval_results=None):
+                      figsize=None, eval_results=None, lda_results=None):
     """Interactive LDA plot with a dropdown to select the target category.
 
     Two modes:
@@ -192,6 +224,8 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10,
         can be passed directly to eval_lda_all_cats_on_validation — no need
         to call analyze_polar_pairs_pca_lda again.
       • OOS (eval_results provided): visualises pre-computed results.
+        Pass lda_results (the dict returned in training mode) to overlay
+        the in-sample decision boundary and show OOS classification rates.
 
     Args:
         epo_dim:           EPODimension instance.
@@ -201,6 +235,10 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10,
                            mode only; ignored when eval_results is provided).
         figsize:           Figure size tuple. Defaults to (7, 6).
         eval_results:      Optional dict {target_cat: eval_result_dict}.
+        lda_results:       Optional dict {target_cat: lda_result} from a
+                           prior training run. When provided alongside
+                           eval_results, draws the in-sample decision boundary
+                           and OOS classification rates on the OOS plot.
 
     Returns:
         Training mode: dict {target_cat: lda_result} from
@@ -218,10 +256,10 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10,
                 f"  target_cats:       {list(target_cats)}\n"
                 f"  eval_results keys: {list(eval_results.keys())}"
             )
-        lda_results = None
+        _lda_results = lda_results
     else:
         plotted_cats = list(target_cats)
-        lda_results = epo_dim.analyze_polar_pairs_pca_lda_all(
+        _lda_results = epo_dim.analyze_polar_pairs_pca_lda_all(
             n_pca_components=n_pca_components
         )
 
@@ -234,11 +272,12 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10,
     out = widgets.Output()
 
     def _update(target_cat):
-        lda_result = lda_results.get(target_cat) if lda_results is not None else None
+        lda_result       = _lda_results.get(target_cat) if _lda_results is not None else None
+        train_lda_result = lda_results.get(target_cat)  if lda_results  is not None else None
         with out:
             out.clear_output(wait=True)
             _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
-                          lda_result, eval_results)
+                          lda_result, eval_results, train_lda_result)
             fig.tight_layout()
             display(fig)
 
@@ -250,4 +289,4 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10,
     dropdown.observe(lambda change: _update(change["new"]), names="value")
     display(widgets.VBox([dropdown, out]))
     _update(plotted_cats[0])  # render initial selection
-    return lda_results
+    return _lda_results
