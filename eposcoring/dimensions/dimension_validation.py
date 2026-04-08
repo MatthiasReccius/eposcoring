@@ -46,7 +46,8 @@ def _oos_accuracy(oos_result: dict, lda_2d) -> pd.Series:
         lda_2d:     Fitted 2-D LDA stored in lda_result["lda_2d"].
 
     Returns:
-        pd.Series with keys neg_target, pos_target, nuisance, overall.
+        pd.Series with keys neg_target, pos_target, nuisance, overall,
+        target_only.
     """
     scores = oos_result["scores"]
     X2d    = scores[["LD1", "LD2"]].values
@@ -59,6 +60,11 @@ def _oos_accuracy(oos_result: dict, lda_2d) -> pd.Series:
         if (y_true == c).sum() > 0
     }
     rates["overall"] = (y_pred == y_true).mean()
+
+    # accuracy restricted to neg_target and pos_target (classes 0 and 1)
+    target_mask = (y_true == 0) | (y_true == 1)
+    rates["target_only"] = (y_pred[target_mask] == y_true[target_mask]).mean()
+
     return pd.Series(rates, name="oos_accuracy")
 
 
@@ -89,10 +95,12 @@ def optimize_n_pca_components(
                       (polar_cat, pole) tuples.  Defaults to _SET_MAP.
         target_cats:  Categories to include.  Defaults to epo_dim.polar_cats.
         metric:       Accuracy column to optimise.  One of:
-                          "overall"    — accuracy across all classes (default)
-                          "neg_target" — accuracy on negative-pole class
-                          "pos_target" — accuracy on positive-pole class
-                          "nuisance"   — accuracy on nuisance class
+                          "overall"     — accuracy across all classes (default)
+                          "target_only" — accuracy on neg_target + pos_target,
+                                          excluding nuisance sentences
+                          "neg_target"  — accuracy on negative-pole class only
+                          "pos_target"  — accuracy on positive-pole class only
+                          "nuisance"    — accuracy on nuisance class only
 
     Returns:
         dict with keys:
