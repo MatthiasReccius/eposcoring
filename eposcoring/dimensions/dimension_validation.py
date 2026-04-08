@@ -156,6 +156,15 @@ def optimize_n_pca_components(
     scores_df.index.name = "n_pca_components"
     scores_df["mean"] = scores_df.mean(axis=1)
 
+    if scores_df["mean"].isna().all():
+        raise ValueError(
+            f"metric='{metric}' produced only NaN values across all candidates "
+            f"and categories. This usually means the validation CSV contains no "
+            f"sentences whose polar_cat matches any of {target_cats}.\n"
+            f"Check that your set_map correctly maps set IDs to these categories, "
+            f"or use metric='overall' instead."
+        )
+
     best_n     = int(scores_df["mean"].idxmax())
     best_score = float(scores_df.loc[best_n, "mean"])
 
