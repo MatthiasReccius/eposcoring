@@ -63,7 +63,11 @@ def _oos_accuracy(oos_result: dict, lda_2d) -> pd.Series:
 
     # accuracy restricted to neg_target and pos_target (classes 0 and 1)
     target_mask = (y_true == 0) | (y_true == 1)
-    rates["target_only"] = (y_pred[target_mask] == y_true[target_mask]).mean()
+    rates["target_only"] = (
+        (y_pred[target_mask] == y_true[target_mask]).mean()
+        if target_mask.sum() > 0
+        else np.nan
+    )
 
     return pd.Series(rates, name="oos_accuracy")
 
