@@ -121,6 +121,19 @@ def optimize_n_pca_components(
 
     active_set_map = set_map if set_map is not None else _SET_MAP
 
+    # ── early check: set_map must cover at least one target_cat ──────────────
+    if metric == "target_only":
+        mapped_cats = {cat for cat, _ in active_set_map.values() if cat is not None}
+        missing = [c for c in target_cats if c not in mapped_cats]
+        if missing:
+            raise ValueError(
+                f"metric='target_only' requires the set_map to contain entries "
+                f"for every target category, but {missing} are not covered.\n"
+                f"The active set_map maps to: {sorted(mapped_cats)}.\n"
+                f"Pass a custom set_map whose values include "
+                f"{target_cats}, or use metric='overall'."
+            )
+
     # ── embed validation sentences once ───────────────────────────────────────
     print("Embedding validation sentences (once for all candidates)…")
     df_val   = _load_and_assign_poles(csv_path, active_set_map)
