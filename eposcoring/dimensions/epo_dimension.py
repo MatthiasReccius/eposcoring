@@ -8,17 +8,22 @@ from eposcoring.dimensions.semantic_dimension import SemanticDimension
 
 
 class _LDAProjectionWrapper(BaseEstimator, ClassifierMixin):
-    """Sklearn-compatible 2-D proxy for a LDA fitted in PCA space.
+    """Sklearn-compatible adapter for DecisionBoundaryDisplay.
 
-    LDA with n_components=2 on 3 classes always reduces to a 2-D output
-    space.  Rather than re-fitting a second LDA on those 2-D projections,
-    this wrapper back-projects any 2-D LD query point into PCA space via
-    the (already normalised) discriminant vectors and delegates predict /
-    predict_proba to the original estimator.
+    DecisionBoundaryDisplay creates a 2-D meshgrid in LD1/LD2 space and
+    calls estimator.predict(grid_points) where grid_points.shape = (n, 2).
+    The original lda.predict expects n_pca_components-dimensional input, so
+    it cannot be passed directly.
 
-    The decision boundaries are therefore identical to those of the original
-    LDA — no information is lost because LDA decisions depend only on the
-    components of the input that lie in the discriminant subspace.
+    This wrapper bridges that input-dimension mismatch: it receives 2-D LD
+    coordinates, back-projects them into PCA space via the normalised
+    discriminant vectors, and delegates to the original estimator.  No
+    second LDA fit is required or performed.
+
+    The decision boundaries are identical to those of the original LDA
+    because LDA decisions depend only on the discriminant projections;
+    components of the input orthogonal to the LD subspace cancel in the
+    argmax and carry no class information.
 
     Attributes exposed for DecisionBoundaryDisplay and plot_ellipse:
         classes_      — from the original LDA
