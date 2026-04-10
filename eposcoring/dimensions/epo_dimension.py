@@ -2,8 +2,64 @@ import numpy as np
 import torch
 import collections
 from typing import NamedTuple, List, Optional
+from sklearn.base import BaseEstimator, ClassifierMixin
 from eposcoring.models.language_model import TransformersModel
 from eposcoring.dimensions.semantic_dimension import SemanticDimension
+
+
+class _LDAProjectionWrapper(BaseEstimator, ClassifierMixin):
+    """Sklearn-compatible 2-D proxy for a LDA fitted in PCA space.
+
+    LDA with n_components=2 on 3 classes always reduces to a 2-D output
+    space.  Rather than re-fitting a second LDA on those 2-D projections,
+    this wrapper back-projects any 2-D LD query point into PCA space via
+    the (already normalised) discriminant vectors and delegates predict /
+    predict_proba to the original estimator.
+
+    The decision boundaries are therefore identical to those of the original
+    LDA — no information is lost because LDA decisions depend only on the
+    components of the input that lie in the discriminant subspace.
+
+    Attributes exposed for DecisionBoundaryDisplay and plot_ellipse:
+        classes_      — from the original LDA
+        means_        — class means projected to 2-D LD space
+        covariance_   — pooled within-class covariance in 2-D LD space
+    """
+
+    def __init__(self, lda, ld_vecs: np.ndarray, proj: np.ndarray, y: np.ndarray):
+        """
+        Args:
+            lda:      LinearDiscriminantAnalysis fitted in PCA space.
+            ld_vecs:  (2, n_pca) normalised discriminant direction matrix.
+            proj:     (n, 2) training projections  (X_pca @ ld_vecs.T).
+            y:        (n,) integer class labels used to fit lda.
+        """
+        self.classes_    = lda.classes_
+        self.means_      = lda.means_ @ ld_vecs.T          # (n_classes, 2)
+        self.covariance_ = self._pooled_cov(proj, y)       # (2, 2)
+        self._lda        = lda
+        self._ld_vecs    = ld_vecs
+
+    @staticmethod
+    def _pooled_cov(proj: np.ndarray, y: np.ndarray) -> np.ndarray:
+        """Pooled within-class covariance in 2-D LD space."""
+        classes = np.unique(y)
+        cov = np.zeros((2, 2))
+        for c in classes:
+            X_c = proj[y == c]
+            if len(X_c) > 1:
+                cov += (len(X_c) - 1) * np.cov(X_c.T)
+        return cov / (len(y) - len(classes))
+
+    def fit(self, X, y):           # satisfy sklearn interface; already fitted
+        return self
+
+    def predict(self, X2d: np.ndarray) -> np.ndarray:
+        """Predict by back-projecting 2-D LD coords into PCA space."""
+        return self._lda.predict(X2d @ self._ld_vecs)
+
+    def predict_proba(self, X2d: np.ndarray) -> np.ndarray:
+        return self._lda.predict_proba(X2d @ self._ld_vecs)
 
 class EPODimension(SemanticDimension):
     '''Computes an EPODimension from two sets of statements that form an 
@@ -498,11 +554,10 @@ class EPODimension(SemanticDimension):
             name="classification_rate",
         )
 
-        # --- 2-D LDA for decision boundary visualization ---
-        # Refit LDA in LD1/LD2 space so DecisionBoundaryDisplay can be applied
-        # directly to the 2-D projections in a notebook.
-        lda_2d = LinearDiscriminantAnalysis(solver="svd", store_covariance=True)
-        lda_2d.fit(proj, y_lda)
+        # --- 2-D proxy for DecisionBoundaryDisplay ---
+        # No second fit: _LDAProjectionWrapper back-projects 2-D LD queries
+        # into PCA space and delegates to the original lda.
+        lda_2d = _LDAProjectionWrapper(lda, ld_vecs, proj, y_lda)
 
         return {
             "projections": df_proj,
