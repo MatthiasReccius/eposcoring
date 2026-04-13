@@ -28,6 +28,10 @@ from eposcoring.scripts.eval_lda_validation import (
     _eval_single_cat,
 )
 
+from eposcoring.scripts.plot_lda_results import (
+    plot_lda_all_cats
+)
+
 # mirrors the label → integer mapping used in plot_lda_results
 _LABEL_TO_INT = {"neg_target": 0, "pos_target": 1, "nuisance": 2}
 
@@ -79,6 +83,10 @@ def _oos_accuracy(oos_result: dict, lda_2d) -> dict:
 
     # ── per-class one-vs-rest ──────────────────────────────────────────────────
     result = {}
+    print(f"_LABEL_TO_INT.items() = {_LABEL_TO_INT.items()}")
+    print(f"scores = {scores}")
+    print(f"y_true = {y_true}")
+    print(f"y_pred = {y_pred}")
     for lbl, c in _LABEL_TO_INT.items():
         result[lbl] = _binary_metrics(y_true == c, y_pred == c, N)
 
@@ -199,6 +207,13 @@ def optimize_n_pca_components(
             records.append({"n": n, "cat": cat, metric: scalar})
             print(f"  {cat:20s}  {metric}: {scalar:.1%}")
             raw_metrics[cat][n] = {g: acc[g] for g in _GROUPS}
+            if n == 10:
+                plot_lda_all_cats(
+                    epo_dim=epo_dim,
+                    target_cats=[cat],
+                    lda_results=lda_results,
+                    eval_results=oos_for_n,
+                    )
 
         all_oos_results[n] = oos_for_n
         print()
