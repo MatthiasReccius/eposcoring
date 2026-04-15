@@ -442,7 +442,13 @@ class EPODimension(SemanticDimension):
         class_labels = {0: "neg_target", 1: "pos_target", 2: "nuisance"}
 
         lda = LinearDiscriminantAnalysis(solver="eigen", shrinkage="auto", n_components=2)
+        # lda = LinearDiscriminantAnalysis(solver="svd", store_covariance=True)
         lda.fit(X_lda, y_lda)
+        print("lda, fitted using solver='svd', store_covariance=True: \n\n")
+        print(vars(lda))
+        # print(hasattr(lda, 'covariance_'))
+        # print(lda.covariance_)
+
 
         ld_vecs = lda.scalings_[:, :2].T.copy()
 
@@ -501,12 +507,18 @@ class EPODimension(SemanticDimension):
         # --- 2-D LDA for decision boundary visualization ---
         # Refit LDA in LD1/LD2 space so DecisionBoundaryDisplay can be applied
         # directly to the 2-D projections in a notebook.
+        # lda_2d = LinearDiscriminantAnalysis(solver="eigen", shrinkage="auto", n_components=2)
         lda_2d = LinearDiscriminantAnalysis(solver="svd", store_covariance=True)
         lda_2d.fit(proj, y_lda)
+        print("lda_2d, fitted using solver='svd', store_covariance=True: \n\n")
+        print(vars(lda_2d))
+        # print(hasattr(lda_2d, 'covariance_'))
+        # print(lda_2d.covariance_)
 
         return {
             "projections": df_proj,
             "class_means": df_class_means,
+            "lda": lda,
             "lda_vectors_pca": ld_vecs,
             "lda_vectors_emb": lda_vecs_emb,
             "eigenvalue_ratio": ev_ratio,
@@ -514,6 +526,7 @@ class EPODimension(SemanticDimension):
             "pca_explained_variance": explained_var,
             "classification_rates": classification_rates,
             "lda_2d": lda_2d,
+            "X_2d": proj,
             "y_pred": y_pred,
             "y_true": y_lda,
             "class_labels": class_labels,
