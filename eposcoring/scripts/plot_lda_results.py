@@ -22,7 +22,7 @@ import ipywidgets as widgets
 from IPython.display import display
 from sklearn.inspection import DecisionBoundaryDisplay
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
-
+from eposcoring.dimensions.dimension_validation import _LABEL_TO_INT
 
 _POLE_MARKERS = {"pos": "^", "neg": "v"}
 
@@ -35,9 +35,7 @@ _CAT_COLORS = [
     "#8E24AA",  # purple
 ]
 
-_LABEL_TO_INT = {"neg_target": 0, "pos_target": 1, "nuisance": 2}
 _INT_TO_LABEL = {0: "neg_target", 1: "pos_target", 2: "nuisance"}
-
 
 def plot_ellipse(mean, cov, color, ax):
     v, w = np.linalg.eigh(cov)
@@ -59,7 +57,7 @@ def plot_ellipse(mean, cov, color, ax):
     ax.add_artist(ell)
 
 
-def plot_result(estimator, X, y, ax, target_cat):
+def plot_result(estimator, X, y, metrics, ax, target_cat):
     _C_POS      = "#0EA622"
     _C_NEG      = "#EA1616"
     _C_NUISANCE = "#369CF0"
@@ -107,8 +105,6 @@ def plot_result(estimator, X, y, ax, target_cat):
     for i, color in enumerate([_C_NEG, _C_POS, _C_NUISANCE]):
         plot_ellipse(estimator.means_[i], covariance[i], color, ax)
 
-    ax.axhline(0, color="lightgrey", lw=0.8, ls="--")
-    ax.axvline(0, color="lightgrey", lw=0.8, ls="--")
     ax.tick_params(labelsize=11)
     ax.set_title(f"target: {target_cat}  [train]", fontsize=13, fontweight="bold")
 
@@ -117,11 +113,37 @@ def plot_result(estimator, X, y, ax, target_cat):
         mpatches.Patch(color=_C_NEG,      label=f"{target_cat} neg"),
         mpatches.Patch(color=_C_NUISANCE, label="nuisance"),
     ]
+
+    # ----- metrics text box -----
+    metric_text = (
+        f"{target_cat} pos\n"
+        f"  precision: {metrics['pos_target']['precision']:.3f}\n"
+        f"  recall:    {metrics['pos_target']['recall']:.3f}\n"
+        f"  accuracy:  {metrics['pos_target']['accuracy']:.3f}\n\n"
+        f"{target_cat} neg\n"
+        f"  precision: {metrics['neg_target']['precision']:.3f}\n"
+        f"  recall:    {metrics['neg_target']['recall']:.3f}\n"
+        f"  accuracy:  {metrics['neg_target']['accuracy']:.3f}\n\n"
+        f"nuisance\n"
+        f"  precision: {metrics['nuisance']['precision']:.3f}\n"
+        f"  recall:    {metrics['nuisance']['recall']:.3f}\n"
+        f"  accuracy:  {metrics['nuisance']['accuracy']:.3f}"
+    )
+
+    ax.text(
+        0.02, 0.98,
+        metric_text,
+        transform=ax.transAxes,
+        fontsize=9,
+        verticalalignment="top",
+        bbox=dict(boxstyle="round", facecolor="white", alpha=0.75, edgecolor="gray")
+    )
+
     ax.legend(handles=handles, fontsize=10, loc="best", framealpha=0.6)
 
 
-def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
-                  lda_result, eval_results, train_lda_result=None):
+def _plot_one_cat(ax, target_cat, lda_result, 
+                  eval_results, train_lda_result=None):
     """Render a single LDA subplot into ax."""
     _C_POS      = "#0EA622"   # dark green  — target positive
     _C_NEG      = "#EA1616"   # red         — target negative
@@ -225,12 +247,13 @@ def _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
 
     else:
         # ── training mode ─────────────────────────────────────────────────────
-        res    = lda_result
-        X      = res["X_2d"]
-        y      = res["y_true"]
-        lda_2d = res["lda_2d"]
+        res     = lda_result
+        X       = res["X_2d"]
+        y       = res["y_true"]
+        lda_2d  = res["lda_2d"]
+        metrics = res["metrics"]
 
-        plot_result(lda_2d, X, y, ax, target_cat)
+        plot_result(lda_2d, X, y, metrics, ax, target_cat)
 
     ax.tick_params(labelsize=11)
 
@@ -292,9 +315,6 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10, estimation
             n_pca_components=n_pca_components
         )
 
-    all_cats  = epo_dim.polar_cats
-    cat_color = {c: _CAT_COLORS[i % len(_CAT_COLORS)] for i, c in enumerate(all_cats)}
-
     fig, ax = plt.subplots(figsize=figsize or (7, 6))
     plt.close(fig)
 
@@ -302,13 +322,13 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10, estimation
 
     def _update(target_cat):
         lda_result       = _lda_results.get(target_cat) if _lda_results is not None else None
-        print(lda_result)
+        # print(lda_result)
         train_lda_result = lda_results.get(target_cat)  if lda_results  is not None else None
-        print(f"train results: {train_lda_result}")
+        # print(f"train results: {train_lda_result}")
         with out:
             out.clear_output(wait=True)
-            _plot_one_cat(ax, target_cat, epo_dim, all_cats, cat_color,
-                          lda_result, eval_results, train_lda_result)
+            _plot_one_cat(ax, target_cat, lda_result, 
+                          eval_results, train_lda_result)
             fig.tight_layout()
             display(fig)
 

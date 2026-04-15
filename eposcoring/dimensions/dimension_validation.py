@@ -35,6 +35,21 @@ _GROUPS = ["target_only", "pos_target", "neg_target", "nuisance"]
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────
+def performance_metrics(pos_mask_true, pos_mask_pred, n_total):
+    tp = int(( pos_mask_true &  pos_mask_pred).sum())
+    print(f"tp = {tp}")
+    fp = int((~pos_mask_true &  pos_mask_pred).sum())
+    print(f"fp = {fp}")
+    fn = int(( pos_mask_true & ~pos_mask_pred).sum())
+    print(f"fn = {fn}")
+    tn = int((~pos_mask_true & ~pos_mask_pred).sum())
+    print(f"tn = {tn}")
+    return {
+        "precision": tp / (tp + fp) if (tp + fp) > 0 else np.nan,
+        "recall":    tp / (tp + fn) if (tp + fn) > 0 else np.nan,
+        "accuracy":  (tp + tn) / n_total if n_total > 0 else np.nan,
+    }
+
 
 def _oos_accuracy(oos_result: dict, lda_2d) -> dict:
     """Precision, recall, and accuracy for every class group.
@@ -66,28 +81,17 @@ def _oos_accuracy(oos_result: dict, lda_2d) -> dict:
     y_pred = lda_2d.predict(X2d)
     N      = len(y_true)
 
-    def _binary_metrics(pos_mask_true, pos_mask_pred, n_total):
-        tp = int(( pos_mask_true &  pos_mask_pred).sum())
-        fp = int((~pos_mask_true &  pos_mask_pred).sum())
-        fn = int(( pos_mask_true & ~pos_mask_pred).sum())
-        tn = int((~pos_mask_true & ~pos_mask_pred).sum())
-        return {
-            "precision": tp / (tp + fp) if (tp + fp) > 0 else np.nan,
-            "recall":    tp / (tp + fn) if (tp + fn) > 0 else np.nan,
-            "accuracy":  (tp + tn) / n_total if n_total > 0 else np.nan,
-        }
-
     # ── per-class one-vs-rest ──────────────────────────────────────────────────
     result = {}
     for lbl, c in _LABEL_TO_INT.items():
-        result[lbl] = _binary_metrics(y_true == c, y_pred == c, N)
+        result[lbl] = performance_metrics(y_true == c, y_pred == c, N)
 
     # ── target_only: binary on pos_target vs neg_target subset ────────────────
     target_mask = (y_true == 0) | (y_true == 1)
     if target_mask.sum() > 0:
         y_t = y_true[target_mask]
         y_p = y_pred[target_mask]
-        result["target_only"] = _binary_metrics(y_t == 1, y_p == 1, len(y_t))
+        result["target_only"] = performance_metrics(y_t == 1, y_p == 1, len(y_t))
     else:
         result["target_only"] = {"precision": np.nan, "recall": np.nan, "accuracy": np.nan}
 

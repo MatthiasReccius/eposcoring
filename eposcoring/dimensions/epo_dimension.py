@@ -4,6 +4,7 @@ import collections
 from typing import NamedTuple, List, Optional
 from eposcoring.models.language_model import TransformersModel
 from eposcoring.dimensions.semantic_dimension import SemanticDimension
+from eposcoring.dimensions.dimension_validation import performance_metrics, _LABEL_TO_INT
 
 class EPODimension(SemanticDimension):
     '''Computes an EPODimension from two sets of statements that form an 
@@ -323,6 +324,7 @@ class EPODimension(SemanticDimension):
 
     def analyze_polar_pairs_pca_lda_all(
         self,
+        estimation_method,
         n_pca_components: int = 10,
         center: bool = True,
     ) -> dict:
@@ -347,7 +349,7 @@ class EPODimension(SemanticDimension):
 
         return {
             cat: self._fit_lda_for_target(
-                cat, P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats
+                estimation_method, cat, P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats
             )
             for cat in self.polar_cats
         }
@@ -409,6 +411,7 @@ class EPODimension(SemanticDimension):
 
     def _fit_lda_for_target(
         self,
+        estimation_method,
         target_cat: str,
         P_pca,
         N_pca,
@@ -440,15 +443,13 @@ class EPODimension(SemanticDimension):
 
         classes = [0, 1, 2]
         class_labels = {0: "neg_target", 1: "pos_target", 2: "nuisance"}
-
+        
         lda = LinearDiscriminantAnalysis(solver="eigen", shrinkage="auto", n_components=2)
         # lda = LinearDiscriminantAnalysis(solver="svd", store_covariance=True)
         lda.fit(X_lda, y_lda)
-        print("lda, fitted using solver='svd', store_covariance=True: \n\n")
-        print(vars(lda))
-        # print(hasattr(lda, 'covariance_'))
+        # print("lda, fitted using solver='svd', store_covariance=True: \n\n")
+        # print(vars(lda))
         # print(lda.covariance_)
-
 
         ld_vecs = lda.scalings_[:, :2].T.copy()
 
@@ -492,26 +493,22 @@ class EPODimension(SemanticDimension):
 
         # --- Classification rates (evaluated in PCA space) ---
         y_pred = lda.predict(X_lda)
-        classification_rates = pd.Series(
-            {
-                **{
-                    class_labels[c]: (y_pred[y_lda == c] == c).mean()
-                    for c in classes
-                    if (y_lda == c).sum() > 0
-                },
-                "overall": (y_pred == y_lda).mean(),
-            },
-            name="classification_rate",
-        )
+
+        print(target_cat)
+        metrics = {}
+        for c, lbl in class_labels.items():
+            print(lbl)
+            metrics[lbl] = performance_metrics(
+                y_lda == c, y_pred == c, len(y_lda))
 
         # --- 2-D LDA for decision boundary visualization ---
         # Refit LDA in LD1/LD2 space so DecisionBoundaryDisplay can be applied
         # directly to the 2-D projections in a notebook.
-        # lda_2d = LinearDiscriminantAnalysis(solver="eigen", shrinkage="auto", n_components=2)
-        lda_2d = LinearDiscriminantAnalysis(solver="svd", store_covariance=True)
+        lda_2d = LinearDiscriminantAnalysis(solver="eigen", shrinkage="auto", n_components=2)
+        # lda_2d = LinearDiscriminantAnalysis(solver="svd", store_covariance=True)
         lda_2d.fit(proj, y_lda)
-        print("lda_2d, fitted using solver='svd', store_covariance=True: \n\n")
-        print(vars(lda_2d))
+        # print("lda_2d, fitted using solver='svd', store_covariance=True: \n\n")
+        # print(vars(lda_2d))
         # print(hasattr(lda_2d, 'covariance_'))
         # print(lda_2d.covariance_)
 
@@ -524,7 +521,7 @@ class EPODimension(SemanticDimension):
             "eigenvalue_ratio": ev_ratio,
             "pca_components": pca_comps_signed,
             "pca_explained_variance": explained_var,
-            "classification_rates": classification_rates,
+            "metrics": metrics,
             "lda_2d": lda_2d,
             "X_2d": proj,
             "y_pred": y_pred,
