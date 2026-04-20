@@ -349,7 +349,8 @@ class EPODimension(SemanticDimension):
 
         return {
             cat: self._fit_lda_for_target(
-                estimation_method, cat, P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats
+                # estimation_method, 
+                cat, P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats
             )
             for cat in self.polar_cats
         }
@@ -411,7 +412,7 @@ class EPODimension(SemanticDimension):
 
     def _fit_lda_for_target(
         self,
-        estimation_method,
+        # estimation_method,
         target_cat: str,
         P_pca,
         N_pca,
