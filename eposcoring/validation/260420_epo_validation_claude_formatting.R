@@ -5,23 +5,37 @@ library(here)
 data_dir <- here("eposcoring/data/in_val")
 code_dir <- here("eposcoring/src")
 
+
+# Read instruction prompts---- 
 instruct_substance <- paste(readLines(paste0(
-  data_dir, "/260420_prompt_epo_substance.txt")),
+  data_dir, "/260424_prompt_epo_substance_v4.txt")),
   collapse = " ")
 
 instruct_agency <- paste(readLines(paste0(
-  data_dir, "/260420_prompt_epo_agency.txt")),
+  data_dir, "/260424_prompt_epo_agency_v4.txt")),
   collapse = " ")
 
 instruct_optimism <- paste(readLines(paste0(
-  data_dir, "/260420_prompt_epo_optimism.txt")),
+  data_dir, "/260424_prompt_epo_optimism_v4.txt")),
   collapse = " ")
 
-# Load existing validation sample for Claude-based coding----
+
+# Read curated validation samples----
 df_val <- read_csv(
   paste0(data_dir, "/260309_claude_epo_validation.csv"))
 
-# Sample neutral sentences to add to validation set----
+
+# Read first batch of oos sentences for re-validation----
+df_oos_first_batch <- read_csv(
+  paste0(data_dir, "/260423_claude_epo_manual_validation_MR_v2.csv")) %>%
+  filter(set == 7) %>%
+  mutate(
+    set = 8,
+    set_label = "random_refinitiv_old"
+    )
+
+
+# Sample 40 oos sentences for validation set----
 df <- read_csv(paste0(
   data_dir,"/1.8.1_240407_Refinitiv_presentation_ECs_sample_1_sentencized.csv"))
 
@@ -36,7 +50,7 @@ refinitiv_sample <- df %>%
       str_remove("\\]$") %>%
       # Split on the delimiter between list elements: ', ' followed by a quote
       # Handle both single and double quoted strings
-      str_split("(?<='),\\s*(?=')|(?<=\"),\\s*(?=\")") %>%
+      str_split("(?<=['\"])\\s*,\\s*(?=['\"])") %>%
       .[[1]] %>%
       # Strip surrounding quotes from each element
       str_remove_all("^['\"]|['\"]$") %>%
@@ -57,8 +71,10 @@ refinitiv_sample <- df %>%
   rename(sentence = sents_parsed) %>%
   select(c(sentence, set, set_label))
 
-  
-df_sample_batch <- bind_rows(df_val, refinitiv_sample) %>%
+
+# Merge curated and oos samples----
+df_sample_batch <- bind_rows(df_val, df_oos_first_batch) %>%
+  bind_rows(refinitiv_sample) %>%
   rowid_to_column() %>%
   mutate(id = case_when(
     is.na(id) ~ rowid,
@@ -67,13 +83,12 @@ df_sample_batch <- bind_rows(df_val, refinitiv_sample) %>%
   select(-rowid)
 
 
-# Function to create nested structure----
+# Create Claude-API structure----
 create_anthropic_batch <- function(
     sample, 
     instruct, 
     model = "claude-sonnet-4-6", 
-    max_tokens = 20, 
-    temperature = 0
+    max_tokens = 20
 ) {
   batch_data <- lapply(1:nrow(sample), function(row) {
     # Reuse the existing input creation logic
@@ -101,7 +116,6 @@ create_anthropic_batch <- function(
       params = list(
         model = model,
         max_tokens = max_tokens,
-        temperature = temperature,
         system = list(
           list(
           type = "text",
@@ -152,6 +166,35 @@ write_jsonl <- function(batch_data, file_path) {
   close(con)
 }
 
-write_jsonl(anthropic_batch_agency, paste0(data_dir, "/260420_epo_validation_agency_claude.jsonl"))
-write_jsonl(anthropic_batch_substance, paste0(data_dir, "/260420_epo_validation_substance_claude.jsonl"))
-write_jsonl(anthropic_batch_optimism, paste0(data_dir, "/260420_epo_validation_optimism_claude.jsonl"))
+write_jsonl(anthropic_batch_agency, paste0(data_dir, "/260424_epo_validation_agency_claude_v4.jsonl"))
+write_jsonl(anthropic_batch_substance, paste0(data_dir, "/260424_epo_validation_substance_claude_v4.jsonl"))
+write_jsonl(anthropic_batch_optimism, paste0(data_dir, "/260424_epo_validation_optimism_claude_v4.jsonl"))
+
+# Store oos sentences for manual annotation----
+df_manual_val <- df_sample_batch %>%
+  mutate(
+    label_substance = case_when(
+      set == 1            ~ 1,
+      set == 2            ~ 2,
+      set == 8            ~ label_substance,
+      set %in% c(3,4,5,6) ~ 0,
+      T                   ~ NA
+    ),
+    label_agency = case_when(
+      set == 3            ~ 1,
+      set == 4            ~ 2,
+      set == 8            ~ label_agency,
+      set %in% c(1,2,5,6) ~ 0,
+      T                   ~ NA
+    ),
+    label_optimism = case_when(
+      set == 5            ~ 1,
+      set == 6            ~ 2,
+      set == 8            ~ label_optimism,
+      set %in% c(1,2,3,4) ~ 0,
+      T                   ~ NA
+    ),
+  )
+
+write_csv(df_manual_val, paste0(
+  data_dir, "/260424_claude_epo_manual_validation_v2.csv"))
