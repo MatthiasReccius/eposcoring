@@ -15,3 +15,4 @@ wheels/
 # data
 eposcoring/data/out
 eposcoring/data/in_val
+eposcoring/data/out_val
