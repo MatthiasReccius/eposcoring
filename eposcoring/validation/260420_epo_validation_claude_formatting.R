@@ -8,15 +8,15 @@ code_dir <- here("eposcoring/src")
 
 # Read instruction prompts---- 
 instruct_substance <- paste(readLines(paste0(
-  data_dir, "/260424_prompt_epo_substance_v4.txt")),
+  data_dir, "/260424_prompt_epo_substance_v5.txt")),
   collapse = " ")
 
 instruct_agency <- paste(readLines(paste0(
-  data_dir, "/260424_prompt_epo_agency_v4.txt")),
+  data_dir, "/260424_prompt_epo_agency_v5.txt")),
   collapse = " ")
 
 instruct_optimism <- paste(readLines(paste0(
-  data_dir, "/260424_prompt_epo_optimism_v4.txt")),
+  data_dir, "/260424_prompt_epo_optimism_v5.txt")),
   collapse = " ")
 
 
@@ -137,19 +137,6 @@ create_anthropic_batch <- function(
   return(batch_data)
 }
 
-anthropic_batch_agency <- create_anthropic_batch(
-  sample = df_sample_batch,
-  instruct = instruct_agency
-  )
-
-anthropic_batch_optimism <- create_anthropic_batch(
-  sample = df_sample_batch,
-  instruct = instruct_optimism
-)
-anthropic_batch_substance <- create_anthropic_batch(
-  sample = df_sample_batch,
-  instruct = instruct_substance
-)
 
 # Function to create JSONL file from batch data
 write_jsonl <- function(batch_data, file_path) {
@@ -166,9 +153,49 @@ write_jsonl <- function(batch_data, file_path) {
   close(con)
 }
 
-write_jsonl(anthropic_batch_agency, paste0(data_dir, "/260424_epo_validation_agency_claude_v4.jsonl"))
-write_jsonl(anthropic_batch_substance, paste0(data_dir, "/260424_epo_validation_substance_claude_v4.jsonl"))
-write_jsonl(anthropic_batch_optimism, paste0(data_dir, "/260424_epo_validation_optimism_claude_v4.jsonl"))
+
+## sonnet----
+anthropic_batch_agency <- create_anthropic_batch(
+  sample = df_sample_batch,
+  instruct = instruct_agency
+  )
+
+anthropic_batch_optimism <- create_anthropic_batch(
+  sample = df_sample_batch,
+  instruct = instruct_optimism
+)
+anthropic_batch_substance <- create_anthropic_batch(
+  sample = df_sample_batch,
+  instruct = instruct_substance
+)
+
+write_jsonl(anthropic_batch_agency, paste0(data_dir, "/260424_epo_validation_agency_claude_v5.jsonl"))
+write_jsonl(anthropic_batch_substance, paste0(data_dir, "/260424_epo_validation_substance_claude_v5.jsonl"))
+write_jsonl(anthropic_batch_optimism, paste0(data_dir, "/260424_epo_validation_optimism_claude_v5.jsonl"))
+
+
+## opus----
+anthropic_batch_agency <- create_anthropic_batch(
+  sample = df_sample_batch,
+  model = "claude-opus-4-6",
+  instruct = instruct_agency
+)
+
+anthropic_batch_optimism <- create_anthropic_batch(
+  sample = df_sample_batch,
+  model = "claude-opus-4-6",
+  instruct = instruct_optimism
+)
+anthropic_batch_substance <- create_anthropic_batch(
+  sample = df_sample_batch,
+  model = "claude-opus-4-6",
+  instruct = instruct_substance
+)
+
+write_jsonl(anthropic_batch_agency, paste0(data_dir, "/260424_epo_validation_agency_claude_v5_opus.jsonl"))
+write_jsonl(anthropic_batch_substance, paste0(data_dir, "/260424_epo_validation_substance_claude_v5_opus.jsonl"))
+write_jsonl(anthropic_batch_optimism, paste0(data_dir, "/260424_epo_validation_optimism_claude_v5_opus.jsonl"))
+
 
 # Store oos sentences for manual annotation----
 df_manual_val <- df_sample_batch %>%
