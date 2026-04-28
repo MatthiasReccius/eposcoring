@@ -8,7 +8,7 @@ a chosen OOS metric across all target categories.
 Pipeline per candidate n:
     1. epo_dim.analyze_polar_pairs_pca_lda_all(n_pca_components=n)
        — re-fits PCA + LDA on the training poles.
-    2. _eval_single_cat  (from eval_lda_validation)
+    2. _project_single_cat  (from eval_lda_validation)
        — projects pre-embedded validation sentences through the fitted axes.
     3. lda_2d.predict    (stored in the lda_result dict)
        — assigns each OOS projection to a class and computes metrics.
@@ -23,9 +23,9 @@ import matplotlib.pyplot as plt
 
 from eposcoring.scripts.eval_lda_validation import (
     _SET_MAP,
-    _load_and_assign_poles,
+    _load_and_map_csv,
     _embed_sentences,
-    _eval_single_cat,
+    _project_single_cat,
 )
 
 # mirrors the label → integer mapping used in plot_lda_results
@@ -67,7 +67,7 @@ def _oos_accuracy(oos_result: dict, lda_2d) -> dict:
         accuracy  = (TP_pos + TN_neg) / N_target
 
     Args:
-        oos_result: Dict returned by _eval_single_cat, containing a "scores"
+        oos_result: Dict returned by _project_single_cat, containing a "scores"
                     DataFrame with columns LD1, LD2, lda_class.
         lda_2d:     Fitted 2-D LDA stored in lda_result["lda_2d"].
 
@@ -126,7 +126,7 @@ def optimize_n_pca_components(
     Args:
         epo_dim:      EPODimension instance.
         csv_path:     Path to the validation CSV (same format as used by
-                      eval_lda_all_cats_on_validation).
+                      apply_transform_all_cats).
         candidates:   List of integer n_pca_components values to try.
                       Defaults to [5, 10, 15, 20, 25, 30].
         set_map:      Optional dict mapping integer set IDs to
@@ -174,7 +174,7 @@ def optimize_n_pca_components(
 
     # ── embed validation sentences once ───────────────────────────────────────
     print("Embedding validation sentences (once for all candidates)…")
-    df_val   = _load_and_assign_poles(csv_path, active_set_map)
+    df_val   = _load_and_map_csv(csv_path, active_set_map)
     val_embs = _embed_sentences(df_val["sentence"].tolist(), epo_dim)
     print(f"  {len(df_val)} sentences embedded.\n")
 

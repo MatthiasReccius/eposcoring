@@ -39,30 +39,36 @@ _SET_MAP = {
 }
 
 
-def _load_and_assign_poles(csv_path: str, active_set_map: dict):
-    """Load the validation CSV and add polar_cat/pole columns from active_set_map."""
+def _load_and_map_csv(csv_path: str, active_set_map: dict):
+    """Load the validation CSV and map the set number and label
+     columns to the polar_cats using active_set_map."""
     df = pd.read_csv(csv_path)
     df["polar_cat"] = df["set"].map(lambda s: active_set_map.get(s, (None, None))[0])
     df["pole"]      = df["set"].map(lambda s: active_set_map.get(s, (None, None))[1])
     return df
 
 
-def _eval_single_cat(df, embs, lda_result: dict, target_cat: str) -> dict:
-    """Project pre-computed embeddings through one cat's LDA axes and summarize.
+def _project_single_cat(df, embs, lda_result: dict, target_cat: str) -> dict:
+    """Project embeddings through one cat's LDA axes and summarize.
 
     Args:
-        df:         DataFrame with polar_cat/pole columns already set.
+        df:         Input data where the `set` and `set_label` columns 
+                    have been mapped to polar categories and pole labels.
         embs:       ndarray (n, emb_dim) — already-embedded sentences.
         lda_result: Dict returned by analyze_polar_pairs_pca_lda for target_cat.
         target_cat: The category being evaluated.
 
-    Returns the standard eval_result dict.
+    Returns the standard eval_result dict. 
+    Therein, the "scores" field contains a df with columns
+    "id", "set", "set_label", "polar_cat", "pole", "lda_class", "sentence", "LD1", "LD2",
+
     """
     pca_comps = lda_result["pca_components"]
     ld_vecs   = lda_result["lda_vectors_pca"]
 
     df = df.copy()
 
+    # map cat and pole fields to targets for LDA:
     def _lda_class(row):
         if row["polar_cat"] == target_cat:
             return "pos_target" if row["pole"] == "pos" else "neg_target"
@@ -70,12 +76,15 @@ def _eval_single_cat(df, embs, lda_result: dict, target_cat: str) -> dict:
 
     df["lda_class"] = df.apply(_lda_class, axis=1)
 
+    # Project embeddings on PCs and LDs
     pca_proj = embs @ pca_comps.T
     ld_proj  = pca_proj @ ld_vecs.T
 
+    # Store LD projections in input df
     df["LD1"] = ld_proj[:, 0]
     df["LD2"] = ld_proj[:, 1]
 
+    # Compute summary statistics for both LDs in each category
     stat_rows = {}
     for cls in ["neg_target", "pos_target", "nuisance"]:
         mask = df["lda_class"] == cls
@@ -213,16 +222,18 @@ def eval_lda_on_validation(
     }
 
 
-def eval_lda_all_cats_on_validation(
+# Rename: eval_oos_local
+def apply_transform_all_cats(
     epo_dim,
     lda_results_dict: dict,
     csv_path: str,
     set_map: dict = None,
 ) -> dict:
+    
     """Evaluate all categories simultaneously on the validation CSV.
 
-    Embeds validation sentences once, then projects through each category's
-    LDA axes.
+    Embeds validation sentences once, straightens mapping of labels, 
+    then projects on each category's LDA axes.
 
     Args:
         epo_dim:          EPODimension instance.
@@ -234,53 +245,56 @@ def eval_lda_all_cats_on_validation(
 
     Returns:
         dict mapping each cat name to its eval_result dict — directly
-        passable to plot_lda_all_cats(eval_results=...).
+        passable to plot_lda_all_cats() and label_data().
     """
     active_set_map = set_map if set_map is not None else _SET_MAP
-    df = _load_and_assign_poles(csv_path, active_set_map)
+    df = _load_and_map_csv(csv_path, active_set_map)
 
     print(f"Embedding {len(df)} validation sentences…")
     embs = _embed_sentences(df["sentence"].tolist(), epo_dim)
 
-    return {
-        cat: _eval_single_cat(df, embs, lda_result, cat)
+    result = {
+        cat: _project_single_cat(df,embs,lda_result,cat)
         for cat, lda_result in lda_results_dict.items()
     }
+    # result["epo_dim"] = epo_dim
+
+    return result
 
 
-def eval_lda_all_cats_on_validation(
-    epo_dim,
-    lda_results_dict: dict,
-    csv_path: str,
-    set_map: dict = None,
+def label_data(
+    lda_results_dict,
+    projections,
 ) -> dict:
-    """Evaluate all categories simultaneously on the validation CSV.
-
-    Embeds validation sentences once, then projects through each category's
-    LDA axes.
+    
+    """Compute accuracy, precision and recall for each category
 
     Args:
-        epo_dim:          EPODimension instance.
         lda_results_dict: Dict mapping cat name → lda_result, as returned by
                           analyze_polar_pairs_pca_lda_all().
-        csv_path:         Path to the validation CSV.
-        set_map:          Optional custom set-ID → (polar_cat, pole) mapping.
-                          Defaults to the built-in _SET_MAP.
+        projections:      dict containing the LDA projections of the label data 
 
     Returns:
-        dict mapping each cat name to its eval_result dict — directly
-        passable to plot_lda_all_cats(eval_results=...).
+        The same lda_results_dict with one added epo_label column 
+        for each category contained in the input dict.
+
     """
-    active_set_map = set_map if set_map is not None else _SET_MAP
-    df = _load_and_assign_poles(csv_path, active_set_map)
+    data = projections.copy()
 
-    print(f"Embedding {len(df)} validation sentences…")
-    embs = _embed_sentences(df["sentence"].tolist(), epo_dim)
+    for cat in data:
+        print(cat)
+        df                               = data[cat]['scores']
+        X2d                              = df[["LD1", "LD2"]].values
+        y_pred                           = lda_results_dict[cat]['lda_2d'].predict(X2d)
+        cat_label                        = "label_" + cat 
+        epo_label                        = "epo_" + cat_label
+        data[cat]['scores'][epo_label]   = y_pred
+    
+    return data
 
-    return {
-        cat: _eval_single_cat(df, embs, lda_result, cat)
-        for cat, lda_result in lda_results_dict.items()
-    }
+
+def performance_metrics():
+    return None
 
 
 def plot_lda_validation(eval_result: dict, target_cat: str):

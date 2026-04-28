@@ -37,6 +37,7 @@ _CAT_COLORS = [
 
 _INT_TO_LABEL = {0: "neg_target", 1: "pos_target", 2: "nuisance"}
 
+
 def plot_ellipse(mean, cov, color, ax):
     v, w = np.linalg.eigh(cov)
     u = w[0] / np.linalg.norm(w[0])
@@ -272,7 +273,7 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10, estimation
     Two modes:
       • Training (eval_results=None): calls analyze_polar_pairs_pca_lda_all
         once, caches per-cat LDA results, and returns the results dict so it
-        can be passed directly to eval_lda_all_cats_on_validation — no need
+        can be passed directly to apply_transform_all_cats — no need
         to call analyze_polar_pairs_pca_lda again.
       • OOS (eval_results provided): visualises pre-computed results.
         Pass lda_results (the dict returned in training mode) to overlay
