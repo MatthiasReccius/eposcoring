@@ -6,39 +6,12 @@ data_dir <- here("eposcoring/data/in_val")
 code_dir <- here("eposcoring/src")
 
 
-# Read instruction prompts---- 
-instruct_substance <- paste(readLines(paste0(
-  data_dir, "/260424_prompt_epo_substance_v5.txt")),
-  collapse = " ")
-
-instruct_agency <- paste(readLines(paste0(
-  data_dir, "/260424_prompt_epo_agency_v5.txt")),
-  collapse = " ")
-
-instruct_optimism <- paste(readLines(paste0(
-  data_dir, "/260424_prompt_epo_optimism_v5.txt")),
-  collapse = " ")
-
-
-# Read curated validation samples----
-df_val <- read_csv(
-  paste0(data_dir, "/260309_claude_epo_validation.csv"))
-
-
-# Read first batch of oos sentences for re-validation----
-df_oos_first_batch <- read_csv(
-  paste0(data_dir, "/260423_claude_epo_manual_validation_MR_v2.csv")) %>%
-  filter(set == 7) %>%
-  mutate(
-    set = 8,
-    set_label = "random_refinitiv_old"
-    )
-
 # Sample oos sentences for validation:----
 df <- read_csv(paste0(
   data_dir,"/1.8.1_240407_Refinitiv_presentation_ECs_sample_1_sentencized.csv"))
 
-## 5000 samples to feed to sentiment classifier for stratified manual validation----
+
+## 1000 samples to feed to sentiment classifier for stratified manual validation----
 set.seed(523)  # for reproducibility
 
 refinitiv_sample <- df %>%
@@ -63,13 +36,12 @@ refinitiv_sample <- df %>%
   # Filter out empty strings
   filter(nchar(sents_parsed) > 0) %>%
   # Sample 5000
-  slice_sample(n = 5000) %>%
-  rowid_to_column() %>%
+  slice_sample(n = 7500) %>%
+  rowid_to_column(var = "id") %>%
   rename(sentence = sents_parsed) %>%
   select(-sents)
 
-write_csv(refinitiv_sample, paste0(data_dir, "/260428_epo_validation_5000.csv"))
-
+write_csv(refinitiv_sample, paste0(data_dir, "/260429_epo_validation_7500.csv"))
 
 ### Set weighted sample for manual labeling----
 # positive and negative sentiment are overweighted because I assume they
@@ -77,11 +49,10 @@ write_csv(refinitiv_sample, paste0(data_dir, "/260428_epo_validation_5000.csv"))
 set.seed(523)  # for reproducibility
 
 sample_val <- read_csv(paste0(
-  data_dir, "/260428_epo_validation_5000_sa_mrm8488_b_sa.csv")) %>%
+  data_dir, "/260429_epo_validation_7500_sa_mrm8488_b_sa.csv")) %>%
   mutate(
     label_mrm8488_b_sa = as_factor(label_mrm8488_b_sa),
     ) %>%
-  rename(id = rowid) %>%
   group_by(label_mrm8488_b_sa) %>%
   group_modify(~ slice_sample(.x, n = case_when(
     .y$label_mrm8488_b_sa == "0" ~ 200,
@@ -92,7 +63,7 @@ sample_val <- read_csv(paste0(
   mutate(
     Substance  = F,
     Agency     = F,
-    Confidence = F,
+    Tone       = F,
   )
 
 write_csv(sample_val, paste0(
