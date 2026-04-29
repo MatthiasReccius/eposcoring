@@ -1,6 +1,7 @@
 library(jsonlite)
 library(tidyverse)
 library(here)
+library(yardstick)
 
 data_dir <- here("eposcoring/data/out_val")
 code_dir <- here("eposcoring/src")
@@ -54,6 +55,7 @@ df_sample_results <- df_sample_batch %>%
   left_join(claude_opus_agency, by       = join_by(id)) %>%
   left_join(claude_opus_optimism, by     = join_by(id))
 
+
 # Compute per-category statistics:
 df_sample_results %>%
   pivot_longer(
@@ -73,17 +75,15 @@ df_sample_results %>%
     names_to  = "model",
     values_to = "label"
   ) %>%
+  mutate(label = as.factor(label)) %>%
+  mutate(truth = as.factor(truth)) %>%
   filter(set %in% c(7,8)) %>%
   group_by(category, model) %>%
   summarise(
-    TP = sum(truth == 1 & label == 1),
-    TN = sum(truth == 0 & label == 0),
-    FP = sum(truth == 0 & label == 1),
-    FN = sum(truth == 1 & label == 0),
-    accuracy  = (TP + TN) / (TP + TN + FP + FN),
-    precision = TP / (TP + FP),
-    recall    = TP / (TP + FN)
-  ) %>% 
+    accuracy  = accuracy_vec(truth, label),
+    precision = precision_vec(truth, label, estimator = "macro_weighted"),
+    recall    = recall_vec(truth, label, estimator = "macro_weighted")
+  ) %>%
   print(n=48)
 
 
@@ -103,15 +103,11 @@ df_sample_results %>%
   ) %>%
   group_by(oos, category) %>%
   summarise(
-    TP = sum(label == 1 & claude == 1),
-    TN = sum(label == 0 & claude == 0),
-    FP = sum(label == 0 & claude == 1),
-    FN = sum(label == 1 & claude == 0),
-    accuracy  = (TP + TN) / (TP + TN + FP + FN),
-    precision = TP / (TP + FP),
-    recall    = TP / (TP + FN)
+    accuracy  = accuracy_vec(label, claude),
+    precision = precision_vec(label, claude, estimator = "macro_weighted"),
+    recall    = recall_vec(label, claude, estimator = "macro_weighted")
   )
-
+  
 
 df_sample_results %>%
   pivot_longer(
