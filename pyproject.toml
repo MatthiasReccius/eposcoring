@@ -13,6 +13,7 @@ dependencies = [
     "pyprojroot>=0.3.0",
     "python-dotenv>=1.2.2",
     "scikit-learn>=1.8.0",
+    "sentencepiece>=0.2.1",
     "tqdm>=4.67.3",
 ]
 

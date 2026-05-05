@@ -2,27 +2,99 @@ library(jsonlite)
 library(tidyverse)
 library(here)
 library(yardstick)
+library(twinning)
+# library(rsample)
 
 data_dir <- here("eposcoring/data")
 code_dir <- here("eposcoring/src")
 
+
 df_labels_truth <- read_csv(
-  paste0(data_dir, "/out_val/260502_label_data_out.csv"))
-
-epo_substance <- read_csv(paste0(data_dir, 
-  "/out_val/260429_epo_labels_validation_v2_substance_v17.csv")) %>%
-  select(c(id, epo_label_substance))
-
-epo_agency <- read_csv(paste0(data_dir, 
-  "/out_val/260429_epo_labels_validation_v2_agency_v17.csv")) %>%
-  select(c(id, epo_label_agency))
-
-epo_optimism <- read_csv(paste0(data_dir, 
-  "/out_val/260429_epo_labels_validation_v2_optimism_v17.csv")) %>%
-  select(c(id, epo_label_feel))
+  paste0(data_dir, "/out_val/260504_label_data_out_validation.csv"),
+  col_types = "icfff")
 
 
-df_sample_results <- df_sample_batch %>%
+epo_Substance <- read_csv(paste0(data_dir, 
+  "/out_val/260504_label_data_out_validation_qda_Substance.csv"),
+  col_select = c(id, epo_label_Substance),
+  col_types = cols(
+    id = col_integer(),
+    epo_label_Substance = col_factor()
+  ))
+
+
+epo_Agency <- read_csv(paste0(data_dir, 
+  "/out_val/260504_label_data_out_validation_qda_Agency.csv"),
+  col_select = c(id, epo_label_Agency),
+  col_types = cols(
+    id = col_integer(),
+    epo_label_Agency = col_factor()
+  ))
+
+
+epo_Tone <- read_csv(paste0(data_dir, 
+  "/out_val/260504_label_data_out_validation_qda_Tone.csv"),
+  col_select = c(id, epo_label_Tone),
+  col_types = cols(
+    id = col_integer(),
+    epo_label_Tone = col_factor()
+  ))
+
+
+df_val_Substance <- left_join(df_labels_truth, epo_Substance, by = join_by(id)) %>%
+  select(-c(Tone,Agency)) %>%
+  mutate(epo_label_Substance = factor(epo_label_Substance,
+         levels = levels(Substance)))
+
+df_val_Tone <- left_join(df_labels_truth, epo_Tone, by = join_by(id)) %>%
+  select(-c(Substance,Agency)) %>%
+  mutate(epo_label_Tone = factor(epo_label_Tone,
+                                      levels = levels(Tone)))
+
+df_val_Agency <- left_join(df_labels_truth, epo_Agency, by = join_by(id)) %>%
+  select(-c(Tone,Substance)) %>%
+  mutate(
+    epo_label_Agency = factor(case_when(
+      epo_label_Agency == "0" ~ "2",
+      TRUE                    ~ as.character(epo_label_Agency)
+    ),
+    levels = levels(Agency))
+  )
+
+
+
+df_val_Substance %>%
+  summarise(
+    accuracy  = accuracy_vec(
+      Substance, epo_label_Substance),
+    precision = precision_vec(
+      Substance, epo_label_Substance, estimator = "macro_weighted"),
+    recall    = recall_vec(
+      Substance, epo_label_Substance, estimator = "macro_weighted")
+  )
+
+df_val_Tone %>%
+  summarise(
+    accuracy  = accuracy_vec(
+      Tone, epo_label_Tone),
+    precision = precision_vec(
+      Tone, epo_label_Tone, estimator = "macro_weighted"),
+    recall    = recall_vec(
+      Tone, epo_label_Tone, estimator = "macro_weighted")
+  )
+
+df_val_Agency %>%
+  summarise(
+    accuracy  = accuracy_vec(
+      Agency, epo_label_Agency),
+    precision = precision_vec(
+      Agency, epo_label_Agency, estimator = "macro_weighted"),
+    recall    = recall_vec(
+      Agency, epo_label_Agency, estimator = "macro_weighted")
+  )
+
+
+df_sample_results <- df_labels_truth %>%
   rename(
     label_Substance = Substance,
     label_Agency = Agency,

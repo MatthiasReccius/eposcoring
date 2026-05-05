@@ -1,108 +1,106 @@
 """
 optimize_n_pca_components(epo_dim, csv_path, ...)
 
-Optimises the n_pca_components hyperparameter for the PCA → LDA pipeline
+Optimises the n_pca_components hyperparameter for the PCA → classifier pipeline
 by sweeping over a candidate grid and selecting the value that maximises
 a chosen OOS metric across all target categories.
 
 Pipeline per candidate n:
-    1. epo_dim.analyze_polar_pairs_pca_lda_all(n_pca_components=n)
-       — re-fits PCA + LDA on the training poles.
+    1. epo_dim.create_epo_space(n_pca_components=n)
+       — re-fits PCA and the classifier on the training poles.
     2. _project_single_cat  (from eval_lda_validation)
-       — projects pre-embedded validation sentences through the fitted axes.
-    3. lda_2d.predict    (stored in the lda_result dict)
+       — projects pre-embedded validation sentences to PCA space.
+    3. classifier.predict()
        — assigns each OOS projection to a class and computes metrics.
 
 Validation sentences are embedded once before the sweep; only the PCA
-truncation and LDA re-fit vary across iterations.
+truncation and classifier re-fit vary across iterations.
 """
 
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-
+from sklearn.metrics import precision_score, recall_score, accuracy_score
 from eposcoring.scripts.eval_lda_validation import (
-    _SET_MAP,
-    _load_and_map_csv,
     _embed_sentences,
     _project_single_cat,
 )
 
-# mirrors the label → integer mapping used in plot_lda_results
-_LABEL_TO_INT = {"neg_target": 0, "pos_target": 1, "nuisance": 2}
+_LABEL_TO_INT   = {"neg_target": 0, "pos_target": 1, "nuisance": 2}
+_INT_TO_LABEL   = {0: "neg_target", 1: "pos_target", 2: "nuisance"}
+_OVERALL_LABELS = [0, 1, 2]
+_TARGET_LABELS  = [0, 1]
 
-_GROUPS = ["target_only", "pos_target", "neg_target", "nuisance"]
+_GROUPS = ["overall", "target_only"]
 
-
-# ── helpers ───────────────────────────────────────────────────────────────────
-def performance_metrics(pos_mask_true, pos_mask_pred, n_total):
-    tp = int(( pos_mask_true &  pos_mask_pred).sum())
-    print(f"tp = {tp}")
-    fp = int((~pos_mask_true &  pos_mask_pred).sum())
-    print(f"fp = {fp}")
-    fn = int(( pos_mask_true & ~pos_mask_pred).sum())
-    print(f"fn = {fn}")
-    tn = int((~pos_mask_true & ~pos_mask_pred).sum())
-    print(f"tn = {tn}")
-    return {
-        "precision": tp / (tp + fp) if (tp + fp) > 0 else np.nan,
-        "recall":    tp / (tp + fn) if (tp + fn) > 0 else np.nan,
-        "accuracy":  (tp + tn) / n_total if n_total > 0 else np.nan,
-    }
+_SKL_KW = dict(average=None, zero_division=0)
 
 
-def _oos_accuracy(oos_result: dict, lda_2d) -> dict:
-    """Precision, recall, and accuracy for every class group.
+def _oos_accuracy(oos_result: dict, clf_result: dict) -> dict:
+    """Per-class precision, recall, and accuracy for two groups.
 
-    For individual classes (pos_target, neg_target, nuisance) the metrics are
-    computed one-vs-rest on the full OOS set:
-        precision = TP / (TP + FP)
-        recall    = TP / (TP + FN)
-        accuracy  = (TP + TN) / N   [binary accuracy treating class as positive]
-
-    For target_only the full set is restricted to pos_target + neg_target rows
-    and pos_target is treated as the binary positive class:
-        precision = TP_pos / (TP_pos + FP_pos)
-        recall    = TP_pos / (TP_pos + FN_pos)
-        accuracy  = (TP_pos + TN_neg) / N_target
+    Groups:
+        overall     — all three classes (neg_target, pos_target, nuisance)
+        target_only — restricted to pos_target + neg_target rows
 
     Args:
         oos_result: Dict returned by _project_single_cat, containing a "scores"
-                    DataFrame with columns LD1, LD2, lda_class.
-        lda_2d:     Fitted 2-D LDA stored in lda_result["lda_2d"].
+                    DataFrame with a true_class column and an "X_pca" ndarray.
+        clf_result: Classifier result dict containing "classifier".
 
     Returns:
-        dict with keys "pos_target", "neg_target", "nuisance", "target_only"
-        (each a dict of {precision, recall, accuracy}) and "overall" (float).
+        dict with keys "overall" and "target_only", each a dict of
+        {precision: {label: float}, recall: {label: float}, accuracy: float}.
     """
     scores = oos_result["scores"]
-    X2d    = scores[["LD1", "LD2"]].values
-    y_true = scores["lda_class"].map(_LABEL_TO_INT).values
-    y_pred = lda_2d.predict(X2d)
-    N      = len(y_true)
+    X_pca  = oos_result["X_pca"]
+    y_true = scores["true_class"].map(_LABEL_TO_INT).values
+    y_pred = clf_result["classifier"].predict(X_pca)
 
-    # ── per-class one-vs-rest ──────────────────────────────────────────────────
-    result = {}
-    for lbl, c in _LABEL_TO_INT.items():
-        result[lbl] = performance_metrics(y_true == c, y_pred == c, N)
+    def _per_class(y_t, y_p, labels):
+        prec = precision_score(y_t, y_p, labels=labels, **_SKL_KW)
+        rec  = recall_score(y_t, y_p, labels=labels, **_SKL_KW)
+        acc  = {_INT_TO_LABEL[l]: accuracy_score(y_t == l, y_p == l) for l in labels}
+        return (
+            {_INT_TO_LABEL[l]: prec[i] for i, l in enumerate(labels)},
+            {_INT_TO_LABEL[l]: rec[i]  for i, l in enumerate(labels)},
+            acc,
+        )
 
-    # ── target_only: binary on pos_target vs neg_target subset ────────────────
+    prec_ov, rec_ov, acc_ov = _per_class(y_true, y_pred, _OVERALL_LABELS)
+    result = {
+        "overall": {
+            "precision":          prec_ov,
+            "recall":             rec_ov,
+            "per_class_accuracy": acc_ov,
+            "accuracy":           accuracy_score(y_true, y_pred),
+        }
+    }
+
     target_mask = (y_true == 0) | (y_true == 1)
     if target_mask.sum() > 0:
-        y_t = y_true[target_mask]
-        y_p = y_pred[target_mask]
-        result["target_only"] = performance_metrics(y_t == 1, y_p == 1, len(y_t))
+        y_t, y_p              = y_true[target_mask], y_pred[target_mask]
+        prec_t, rec_t, acc_t  = _per_class(y_t, y_p, _TARGET_LABELS)
+        result["target_only"] = {
+            "precision":          prec_t,
+            "recall":             rec_t,
+            "per_class_accuracy": acc_t,
+            "accuracy":           accuracy_score(y_t, y_p),
+        }
     else:
-        result["target_only"] = {"precision": np.nan, "recall": np.nan, "accuracy": np.nan}
+        nan_t = {_INT_TO_LABEL[l]: np.nan for l in _TARGET_LABELS}
+        result["target_only"] = {
+            "precision":          dict(nan_t),
+            "recall":             dict(nan_t),
+            "per_class_accuracy": dict(nan_t),
+            "accuracy":           np.nan,
+        }
 
-    result["overall"] = float((y_pred == y_true).mean()) if N > 0 else np.nan
     return result
 
 
 def _scalar_for_metric(acc: dict, metric: str) -> float:
     """Extract the scalar used for optimisation from the full metrics dict."""
-    if metric == "overall":
-        return float(acc["overall"])
     return float(acc[metric]["accuracy"])
 
 
@@ -112,33 +110,30 @@ def optimize_n_pca_components(
     epo_dim,
     csv_path: str,
     candidates: list = None,
-    set_map: dict = None,
     target_cats: list = None,
+    estimation_method: str = "lda",
     metric: str = "overall",
+    clf_priors: list = None
 ) -> dict:
     """Sweep n_pca_components and return the value maximising mean OOS accuracy.
 
     Validation sentences are embedded once before the sweep.  For each
-    candidate n, analyze_polar_pairs_pca_lda_all is called (which re-embeds
-    the training poles and re-fits PCA + LDA), then the pre-embedded OOS
-    sentences are projected and classified.
+    candidate n, create_epo_space is called (re-embeds training poles and
+    re-fits PCA + classifier), then OOS sentences are projected and classified.
+    Candidates that cause a fitting error (e.g. too many PCA components for the
+    available training samples) are skipped with a warning.
 
     Args:
-        epo_dim:      EPODimension instance.
-        csv_path:     Path to the validation CSV (same format as used by
-                      apply_transform_all_cats).
-        candidates:   List of integer n_pca_components values to try.
-                      Defaults to [5, 10, 15, 20, 25, 30].
-        set_map:      Optional dict mapping integer set IDs to
-                      (polar_cat, pole) tuples.  Defaults to _SET_MAP.
-        target_cats:  Categories to include.  Defaults to epo_dim.polar_cats.
-        metric:       Accuracy metric used to select the best n.  One of:
-                          "overall"     — accuracy across all classes (default)
-                          "target_only" — accuracy on neg_target + pos_target,
-                                          excluding nuisance sentences
-                          "neg_target"  — accuracy on negative-pole class only
-                          "pos_target"  — accuracy on positive-pole class only
-                          "nuisance"    — accuracy on nuisance class only
+        epo_dim:            EPODimension instance.
+        csv_path:           Path to the validation CSV (same format as used by
+                            eval_oos_local).
+        candidates:         List of integer n_pca_components values to try.
+                            Defaults to [5, 10, 15, 20, 25, 30].
+        target_cats:        Categories to include.  Defaults to epo_dim.polar_cats.
+        estimation_method:  "lda" or "qda".  Passed through to create_epo_space.
+        metric:             Accuracy metric used to select the best n.  One of:
+                                "overall"     — weighted accuracy across all classes
+                                "target_only" — accuracy on neg_target + pos_target
 
     Returns:
         dict with keys:
@@ -146,10 +141,10 @@ def optimize_n_pca_components(
             "best_score"      float  — mean <metric> accuracy at best_n
             "scores_df"       DataFrame (n x category + "mean") of metric scores
             "metrics_by_cat"  dict {cat: {group: DataFrame}} — full
-                              precision/recall/accuracy per group per n, where
-                              each DataFrame has index=n_pca_components and
-                              columns=[precision, recall, accuracy]
-            "all_lda_results" dict {n: lda_results_dict}
+                              per-class precision/recall and accuracy per group
+                              per n; columns are prec_<label>, rec_<label>,
+                              accuracy; index=n_pca_components
+            "all_clf_results" dict {n: clf_results_dict}
             "all_oos_results" dict {n: {cat: oos_result_dict}}
     """
     if candidates is None:
@@ -157,51 +152,49 @@ def optimize_n_pca_components(
     if target_cats is None:
         target_cats = list(epo_dim.polar_cats)
 
-    active_set_map = set_map if set_map is not None else _SET_MAP
-
-    # ── early check: set_map must cover target_cats when metric needs them ─────
-    if metric in ("target_only", "pos_target", "neg_target"):
-        mapped_cats = {cat for cat, _ in active_set_map.values() if cat is not None}
-        missing = [c for c in target_cats if c not in mapped_cats]
-        if missing:
-            raise ValueError(
-                f"metric='{metric}' requires the set_map to contain entries "
-                f"for every target category, but {missing} are not covered.\n"
-                f"The active set_map maps to: {sorted(mapped_cats)}.\n"
-                f"Pass a custom set_map whose values include "
-                f"{target_cats}, or use metric='overall'."
-            )
-
     # ── embed validation sentences once ───────────────────────────────────────
     print("Embedding validation sentences (once for all candidates)…")
-    df_val   = _load_and_map_csv(csv_path, active_set_map)
+    df_val   = pd.read_csv(csv_path)
     val_embs = _embed_sentences(df_val["sentence"].tolist(), epo_dim)
     print(f"  {len(df_val)} sentences embedded.\n")
 
     # ── sweep ─────────────────────────────────────────────────────────────────
-    # records: flat list for building scores_df (optimisation metric only)
     records         = []
-    # raw_metrics: {cat: {n: {group: {precision, recall, accuracy}}}}
     raw_metrics     = {cat: {} for cat in target_cats}
-    all_lda_results = {}
+    all_clf_results = {}
     all_oos_results = {}
 
     for n in candidates:
         print(f"n_pca_components = {n}")
-        lda_results = epo_dim.analyze_polar_pairs_pca_lda_all(n_pca_components=n)
-        all_lda_results[n] = lda_results
+        try:
+            clf_results = epo_dim.create_epo_space(
+                n_pca_components=n, estimation_method=estimation_method, clf_priors = clf_priors
+            )
+        except (np.linalg.LinAlgError, ValueError) as e:
+            print(f"  skipped: {e}\n")
+            continue
+        all_clf_results[n] = clf_results
 
         oos_for_n = {}
         for cat in target_cats:
-            if cat not in lda_results:
-                print(f"  {cat}: skipped (not in lda_results)")
+            if cat not in clf_results:
+                print(f"  {cat}: skipped (not in clf_results)")
                 continue
-            oos    = _eval_single_cat(df_val, val_embs, lda_results[cat], cat)
-            acc    = _oos_accuracy(oos, lda_results[cat]["lda_2d"])
+            try:
+                oos    = _project_single_cat(df_val, val_embs, clf_results[cat], cat)
+                acc    = _oos_accuracy(oos, clf_results[cat])
+            except (np.linalg.LinAlgError, ValueError) as e:
+                print(f"  {cat}: skipped: {e}")
+                continue
             scalar = _scalar_for_metric(acc, metric)
             oos_for_n[cat] = oos
             records.append({"n": n, "cat": cat, metric: scalar})
-            print(f"  {cat:20s}  {metric}: {scalar:.1%}")
+            grp = acc[metric]
+            stats = "  ".join(
+                f"{lbl}: prec={grp['precision'][lbl]:.2f}  rec={grp['recall'][lbl]:.2f}"
+                for lbl in grp["precision"]
+            )
+            print(f"  {cat:20s}  acc={grp['accuracy']:.2f}  [{stats}]")
             raw_metrics[cat][n] = {g: acc[g] for g in _GROUPS}
 
         all_oos_results[n] = oos_for_n
@@ -214,29 +207,34 @@ def optimize_n_pca_components(
 
     if scores_df["mean"].isna().all():
         raise ValueError(
-            f"metric='{metric}' produced only NaN values across all candidates "
-            f"and categories. This usually means the validation CSV contains no "
-            f"sentences whose polar_cat matches any of {target_cats}.\n"
-            f"Check that your set_map correctly maps set IDs to these categories, "
-            f"or use metric='overall' instead."
+            f"All candidates produced only NaN values for metric='{metric}'. "
+            f"This usually means every candidate n was skipped due to fitting "
+            f"errors, or the validation CSV has no sentences matching {target_cats}."
         )
 
     best_n     = int(scores_df["mean"].idxmax())
     best_score = float(scores_df.loc[best_n, "mean"])
     print(f"Optimal n_pca_components = {best_n}  "
-          f"(mean {metric} accuracy = {best_score:.1%})")
+          f"(mean {metric} accuracy = {best_score:.2%})")
 
     # ── build metrics_by_cat: {cat: {group: DataFrame}} ───────────────────────
     metrics_by_cat = {}
     for cat in target_cats:
         metrics_by_cat[cat] = {}
         for group in _GROUPS:
-            rows = {
-                n: raw_metrics[cat][n][group]
-                for n in candidates
-                if n in raw_metrics[cat]
-            }
-            df = pd.DataFrame(rows, index=["precision", "recall", "accuracy"]).T
+            rows = {}
+            for n in candidates:
+                if n not in raw_metrics[cat]:
+                    continue
+                m = raw_metrics[cat][n][group]
+                flat = {}
+                for lbl, v in m["precision"].items():
+                    flat[f"prec_{lbl}"] = v
+                for lbl, v in m["recall"].items():
+                    flat[f"rec_{lbl}"] = v
+                flat["accuracy"] = m["accuracy"]
+                rows[n] = flat
+            df = pd.DataFrame(rows).T.round(2)
             df.index.name = "n_pca_components"
             metrics_by_cat[cat][group] = df
 
@@ -245,7 +243,7 @@ def optimize_n_pca_components(
         "best_score":      best_score,
         "scores_df":       scores_df,
         "metrics_by_cat":  metrics_by_cat,
-        "all_lda_results": all_lda_results,
+        "all_clf_results": all_clf_results,
         "all_oos_results": all_oos_results,
     }
 

@@ -271,9 +271,9 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10, estimation
     """Interactive LDA plot with a dropdown to select the target category.
 
     Two modes:
-      • Training (eval_results=None): calls analyze_polar_pairs_pca_lda_all
+      • Training (eval_results=None): calls create_epo_space
         once, caches per-cat LDA results, and returns the results dict so it
-        can be passed directly to apply_transform_all_cats — no need
+        can be passed directly to eval_oos_local — no need
         to call analyze_polar_pairs_pca_lda again.
       • OOS (eval_results provided): visualises pre-computed results.
         Pass lda_results (the dict returned in training mode) to overlay
@@ -283,7 +283,7 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10, estimation
         epo_dim:           EPODimension instance.
         target_cats:       Categories to offer in the dropdown.
                            Defaults to epo_dim.polar_cats.
-        n_pca_components:  Passed to analyze_polar_pairs_pca_lda_all (train
+        n_pca_components:  Passed to create_epo_space (train
                            mode only; ignored when eval_results is provided).
         figsize:           Figure size tuple. Defaults to (7, 6).
         eval_results:      Optional dict {target_cat: eval_result_dict}.
@@ -294,7 +294,7 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10, estimation
 
     Returns:
         Training mode: dict {target_cat: lda_result} from
-            analyze_polar_pairs_pca_lda_all.
+            create_epo_space.
         OOS mode: None.
     """
     if target_cats is None:
@@ -311,7 +311,7 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10, estimation
         _lda_results = lda_results
     else:
         plotted_cats = list(target_cats)
-        _lda_results = epo_dim.analyze_polar_pairs_pca_lda_all(
+        _lda_results = epo_dim.create_epo_space(
             estimation_method=estimation_method,
             n_pca_components=n_pca_components
         )
@@ -323,9 +323,7 @@ def plot_lda_all_cats(epo_dim, target_cats=None, n_pca_components=10, estimation
 
     def _update(target_cat):
         lda_result       = _lda_results.get(target_cat) if _lda_results is not None else None
-        # print(lda_result)
         train_lda_result = lda_results.get(target_cat)  if lda_results  is not None else None
-        # print(f"train results: {train_lda_result}")
         with out:
             out.clear_output(wait=True)
             _plot_one_cat(ax, target_cat, lda_result, 

@@ -4,7 +4,9 @@ import collections
 from typing import NamedTuple, List, Optional
 from eposcoring.models.language_model import TransformersModel
 from eposcoring.dimensions.semantic_dimension import SemanticDimension
-from eposcoring.dimensions.dimension_validation import performance_metrics, _LABEL_TO_INT
+from sklearn.metrics import precision_score, recall_score, accuracy_score
+
+_SKL_KW = dict(average="weighted", zero_division=0)
 
 class EPODimension(SemanticDimension):
     '''Computes an EPODimension from two sets of statements that form an 
@@ -258,6 +260,7 @@ class EPODimension(SemanticDimension):
         target_cat: str,
         n_pca_components: int = 10,
         center: bool = True,
+        estimation_method: str = "lda",
     ) -> dict:
         """PCA → LDA pipeline for discriminating a target polar_cat from the rest.
 
@@ -319,14 +322,15 @@ class EPODimension(SemanticDimension):
             self._embed_and_project_pca(n_pca_components, center)
 
         return self._fit_lda_for_target(
-            target_cat, P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats
+            estimation_method, target_cat, P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats
         )
 
-    def analyze_polar_pairs_pca_lda_all(
+    def create_epo_space(
         self,
-        estimation_method,
+        estimation_method: str = "lda",
         n_pca_components: int = 10,
         center: bool = True,
+        clf_priors: list = None
     ) -> dict:
         """PCA → LDA for all polar_cats simultaneously.
 
@@ -342,15 +346,15 @@ class EPODimension(SemanticDimension):
             (same structure as analyze_polar_pairs_pca_lda).
         """
         if self.polar_cats is None or self.polar_pairs is None:
-            raise ValueError("polar_cats and polar_pairs must be set before calling analyze_polar_pairs_pca_lda_all.")
+            raise ValueError("polar_cats and polar_pairs must be set before calling create_epo_space.")
 
         P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats = \
             self._embed_and_project_pca(n_pca_components, center)
 
         return {
             cat: self._fit_lda_for_target(
-                # estimation_method, 
-                cat, P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats
+                estimation_method,
+                cat, P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats, priors = clf_priors
             )
             for cat in self.polar_cats
         }
@@ -412,7 +416,7 @@ class EPODimension(SemanticDimension):
 
     def _fit_lda_for_target(
         self,
-        # estimation_method,
+        estimation_method: str,
         target_cat: str,
         P_pca,
         N_pca,
@@ -420,114 +424,46 @@ class EPODimension(SemanticDimension):
         explained_var,
         all_row_data,
         all_cats,
+        priors
     ) -> dict:
-        """Fit a 3-class LDA for one target_cat vs nuisance on pre-projected PCA data.
+        """Fit a 3-class LDA or QDA for one target_cat vs nuisance in PCA space."""
+        from sklearn.discriminant_analysis import (
+            LinearDiscriminantAnalysis,
+            QuadraticDiscriminantAnalysis,
+        )
 
-        Returns the same dict structure as analyze_polar_pairs_pca_lda.
-        """
-        import pandas as pd
-        from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
-
-        X_lda_rows, y_lda, lda_row_meta = [], [], []
+        X_lda_rows, y_lda = [], []
         for i, (cat, pos_label, neg_label) in enumerate(all_row_data):
             is_target = (cat == target_cat)
-            X_lda_rows.append(P_pca[i])
-            y_lda.append(1 if is_target else 2)
-            lda_row_meta.append((cat, pos_label, "pos"))
-
-            X_lda_rows.append(N_pca[i])
-            y_lda.append(0 if is_target else 2)
-            lda_row_meta.append((cat, neg_label, "neg"))
+            X_lda_rows.extend([P_pca[i], N_pca[i]])
+            y_lda.extend([1 if is_target else 2, 0 if is_target else 2])
 
         X_lda = np.array(X_lda_rows)
         y_lda = np.array(y_lda)
-
-        classes = [0, 1, 2]
         class_labels = {0: "neg_target", 1: "pos_target", 2: "nuisance"}
-        
-        lda = LinearDiscriminantAnalysis(solver="eigen", shrinkage="auto", n_components=2)
-        # lda = LinearDiscriminantAnalysis(solver="svd", store_covariance=True)
-        lda.fit(X_lda, y_lda)
-        # print("lda, fitted using solver='svd', store_covariance=True: \n\n")
-        # print(vars(lda))
-        # print(lda.covariance_)
 
-        ld_vecs = lda.scalings_[:, :2].T.copy()
+        if estimation_method == "qda":
+            clf = QuadraticDiscriminantAnalysis(solver="eigen",shrinkage="auto", priors=priors)
+        else:
+            clf = LinearDiscriminantAnalysis(solver="eigen", shrinkage="auto", priors=priors)
+        clf.fit(X_lda, y_lda)
 
-        for j in range(2):
-            norm = np.linalg.norm(ld_vecs[j])
-            if norm > 1e-10:
-                ld_vecs[j] /= norm
-
-        lda_class_means = {int(c): lda.means_[i] for i, c in enumerate(lda.classes_)}
-        for j in range(2):
-            if lda_class_means[1] @ ld_vecs[j] < lda_class_means[0] @ ld_vecs[j]:
-                ld_vecs[j] = -ld_vecs[j]
-
-        col_names = ["LD1", "LD2"]
-        proj = X_lda @ ld_vecs.T
-
-        mi = pd.MultiIndex.from_tuples(lda_row_meta, names=["category", "sentence", "pole"])
-        df_proj = pd.DataFrame(proj, index=mi, columns=col_names)
-
-        stat_rows = {}
-        for c in classes:
-            lbl = class_labels[c]
-            X_c_proj = X_lda[y_lda == c] @ ld_vecs.T
-            stat_rows[(lbl, "mean")] = X_c_proj.mean(axis=0)
-            stat_rows[(lbl, "sd")]   = X_c_proj.std(axis=0)
-            stat_rows[(lbl, "min")]  = X_c_proj.min(axis=0)
-            stat_rows[(lbl, "max")]  = X_c_proj.max(axis=0)
-
-        df_class_means = pd.DataFrame(stat_rows, index=col_names).T
-        df_class_means.index = pd.MultiIndex.from_tuples(
-            df_class_means.index, names=["class", "stat"]
-        )
-
-        ev_ratio = pd.Series(
-            lda.explained_variance_ratio_[:2],
-            index=col_names,
-            name="eigenvalue_ratio",
-        )
-
-        lda_vecs_emb = ld_vecs @ pca_comps_signed
-
-        # --- Classification rates (evaluated in PCA space) ---
-        y_pred = lda.predict(X_lda)
-
-        print(target_cat)
-        metrics = {}
-        for c, lbl in class_labels.items():
-            print(lbl)
-            metrics[lbl] = performance_metrics(
-                y_lda == c, y_pred == c, len(y_lda))
-
-        # --- 2-D LDA for decision boundary visualization ---
-        # Refit LDA in LD1/LD2 space so DecisionBoundaryDisplay can be applied
-        # directly to the 2-D projections in a notebook.
-        lda_2d = LinearDiscriminantAnalysis(solver="eigen", shrinkage="auto", n_components=2)
-        # lda_2d = LinearDiscriminantAnalysis(solver="svd", store_covariance=True)
-        lda_2d.fit(proj, y_lda)
-        # print("lda_2d, fitted using solver='svd', store_covariance=True: \n\n")
-        # print(vars(lda_2d))
-        # print(hasattr(lda_2d, 'covariance_'))
-        # print(lda_2d.covariance_)
+        y_pred  = clf.predict(X_lda)
+        metrics = {
+            "precision": precision_score(y_lda, y_pred, **_SKL_KW),
+            "recall":    recall_score(y_lda, y_pred, **_SKL_KW),
+            "accuracy":  accuracy_score(y_lda, y_pred),
+        }
 
         return {
-            "projections": df_proj,
-            "class_means": df_class_means,
-            "lda": lda,
-            "lda_vectors_pca": ld_vecs,
-            "lda_vectors_emb": lda_vecs_emb,
-            "eigenvalue_ratio": ev_ratio,
-            "pca_components": pca_comps_signed,
+            "estimation_method":      estimation_method,
+            "classifier":             clf,
+            "pca_components":         pca_comps_signed,
             "pca_explained_variance": explained_var,
-            "metrics": metrics,
-            "lda_2d": lda_2d,
-            "X_2d": proj,
-            "y_pred": y_pred,
-            "y_true": y_lda,
-            "class_labels": class_labels,
+            "metrics":                metrics,
+            "y_pred":                 y_pred,
+            "y_true":                 y_lda,
+            "class_labels":           class_labels,
         }
 
     def orthogonalize(
