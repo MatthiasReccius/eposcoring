@@ -20,6 +20,7 @@ prediction is compared against the column it came from.
 import numpy as np
 import pandas as pd
 import torch
+from sklearn.metrics import precision_score, recall_score, balanced_accuracy_score
 
 
 def _embed_sentences(sentences, epo_dim):
@@ -159,41 +160,53 @@ def eval_oos_local(epo_dim, epo_space, csv_path):
 
 
 def compute_metrics(eval_tbl, polar_cats):
-    """Branch-level accuracy + per-category precision/recall (pooled across branches).
+    """Branch-level balanced accuracy + per-category precision/recall.
+
+    Routes every metric through sklearn to stay aligned with the in-sample
+    metrics computed in epo_dimension._fit_lda_for_polarity.
 
     Args:
-        eval_tbl:   DataFrame with columns true_cat, pred_cat, branch, correct.
+        eval_tbl:   DataFrame with columns true_cat, pred_cat, branch.
         polar_cats: List of two category names.
 
     Returns:
         dict with keys:
-            "accuracy_pos"  -- accuracy on the pos-branch eval points
-            "accuracy_neg"  -- accuracy on the neg-branch eval points
-            "accuracy"      -- overall accuracy across both branches
+            "accuracy_pos"  -- balanced accuracy on the pos-branch eval points
+            "accuracy_neg"  -- balanced accuracy on the neg-branch eval points
+            "accuracy"      -- balanced accuracy across both branches
+            "n_pos"/"n_neg"/"n_total" -- row counts
             "<cat1>": {"precision": float, "recall": float, "support": int}
             "<cat2>": {"precision": float, "recall": float, "support": int}
     """
     metrics = {}
 
+    y_true = eval_tbl["true_cat"].values
+    y_pred = eval_tbl["pred_cat"].values
+
     for branch in ("pos", "neg"):
         sub = eval_tbl[eval_tbl["branch"] == branch]
-        metrics[f"accuracy_{branch}"] = float(sub["correct"].mean()) if len(sub) else float("nan")
-        metrics[f"n_{branch}"]        = int(len(sub))
+        if len(sub) > 0:
+            metrics[f"accuracy_{branch}"] = float(
+                balanced_accuracy_score(sub["true_cat"], sub["pred_cat"])
+            )
+        else:
+            metrics[f"accuracy_{branch}"] = float("nan")
+        metrics[f"n_{branch}"] = int(len(sub))
 
-    metrics["accuracy"] = float(eval_tbl["correct"].mean())
+    metrics["accuracy"] = float(balanced_accuracy_score(y_true, y_pred))
     metrics["n_total"]  = int(len(eval_tbl))
 
     for cat in polar_cats:
-        tp = int(((eval_tbl["true_cat"] == cat) & (eval_tbl["pred_cat"] == cat)).sum())
-        fp = int(((eval_tbl["true_cat"] != cat) & (eval_tbl["pred_cat"] == cat)).sum())
-        fn = int(((eval_tbl["true_cat"] == cat) & (eval_tbl["pred_cat"] != cat)).sum())
-
-        precision = tp / (tp + fp) if (tp + fp) > 0 else float("nan")
-        recall    = tp / (tp + fn) if (tp + fn) > 0 else float("nan")
+        precision = precision_score(
+            y_true, y_pred, labels=[cat], average=None, zero_division=0
+        )[0]
+        recall = recall_score(
+            y_true, y_pred, labels=[cat], average=None, zero_division=0
+        )[0]
         metrics[cat] = {
             "precision": float(precision),
             "recall":    float(recall),
-            "support":   tp + fn,
+            "support":   int((y_true == cat).sum()),
         }
 
     return metrics
