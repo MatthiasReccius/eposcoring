@@ -255,108 +255,54 @@ class EPODimension(SemanticDimension):
             "explained_variance": ev_series,
         }
 
-    def analyze_polar_pairs_pca_lda(
-        self,
-        target_cat: str,
-        n_pca_components: int = 10,
-        center: bool = True,
-        estimation_method: str = "lda",
-    ) -> dict:
-        """PCA → LDA pipeline for discriminating a target polar_cat from the rest.
-
-        Steps:
-            1. Embed all poles from all polar_cats.
-            2. Run pooled PCA on the differential vectors (P - N) to obtain
-               n_pca_components axes capturing maximum semantic contrast.
-            3. Project every individual pole (pos and neg separately) into
-               PCA space.
-            4. Fit a 3-class equal-covariance LDA on those projections:
-                   class 0 → negative poles of target_cat
-                   class 1 → positive poles of target_cat
-                   class 2 → all poles of the remaining categories (nuisance)
-            5. Return the K-1 = 2 discriminant axes (LD1, LD2) together with
-               projections for all poles.
-
-        Typical axis interpretation:
-            LD1 separates {target poles} vs {nuisance}
-            LD2 separates {pos target} vs {neg target}
-
-        Sign convention for both LDs: positive-target poles project higher
-        than negative-target poles (mirrors the PCA sign convention).
-
-        To force nuisance scores to zero on your final scoring axis, subtract
-        class_means.loc["nuisance"] from the projections on that axis.
-
-        Args:
-            target_cat: Name of the polar_cat to treat as the target class.
-                        Must be present in self.polar_cats.
-            n_pca_components: Number of PCA components fed into LDA. Default 10.
-            center: Whether to mean-centre the differential matrix before PCA.
-                    Regularisation is handled automatically via Ledoit-Wolf
-                    shrinkage inside sklearn's LDA (solver='lsqr',
-                    shrinkage='auto').
-
-        Returns:
-            dict with keys:
-                "projections"            DataFrame of LD1/LD2 scores for every
-                                         pole, 3-level MultiIndex
-                                         (category, sentence, pole)
-                "class_means"            DataFrame with rows
-                                         (neg_target, pos_target, nuisance)
-                                         and columns (LD1, LD2)
-                "lda_vectors_pca"        ndarray (2, n_pca_components):
-                                         LD directions in PCA space
-                "lda_vectors_emb"        ndarray (2, emb_dim): LD directions
-                                         back-projected to embedding space
-                "eigenvalue_ratio"       Series – fraction of between-class
-                                         variance on LD1 and LD2
-                "pca_components"         ndarray (n_pca_components, emb_dim)
-                "pca_explained_variance" ndarray of per-PC variance fractions
-        """
-        if self.polar_cats is None or self.polar_pairs is None:
-            raise ValueError("polar_cats and polar_pairs must be set before calling analyze_polar_pairs_pca_lda.")
-        if target_cat not in self.polar_cats:
-            raise ValueError(f"target_cat '{target_cat}' not found in polar_cats {self.polar_cats}.")
-
-        P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats = \
-            self._embed_and_project_pca(n_pca_components, center)
-
-        return self._fit_lda_for_target(
-            estimation_method, target_cat, P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats
-        )
-
     def create_epo_space(
         self,
         estimation_method: str = "lda",
         n_pca_components: int = 10,
         center: bool = True,
-        clf_priors: list = None
+        clf_priors: list = None,
     ) -> dict:
-        """PCA → LDA for all polar_cats simultaneously.
+        """PCA + two binary classifiers, one per sentiment polarity.
 
-        Embeds poles and runs PCA once, then fits a separate 3-class LDA
-        for each category in polar_cats.
+        Embeds all polar pairs, runs PCA on the differential matrix (P - N)
+        once, then fits two binary LDA/QDA classifiers in PCA space:
+
+            'pos' branch — positive-pole projections; classes = polar_cats
+            'neg' branch — negative-pole projections; classes = polar_cats
+
+        At inference, route a sentence to the branch matching its sentiment;
+        the classifier predicts which polar_cat it belongs to.
 
         Args:
-            n_pca_components: Number of PCA components fed into each LDA.
-            center: Whether to mean-centre the differential matrix before PCA.
+            estimation_method: 'lda' or 'qda'.
+            n_pca_components:  Number of PCs fed into each classifier.
+            center:            Mean-centre the differential matrix before PCA.
+            clf_priors:        Optional class priors for the classifier.
 
         Returns:
-            dict mapping each polar_cat name to its lda_result dict
-            (same structure as analyze_polar_pairs_pca_lda).
+            dict {"pos": branch_result, "neg": branch_result}, each branch
+            following the schema of _fit_lda_for_polarity.
         """
         if self.polar_cats is None or self.polar_pairs is None:
             raise ValueError("polar_cats and polar_pairs must be set before calling create_epo_space.")
+        if len(self.polar_cats) != 2:
+            raise ValueError(
+                f"create_epo_space requires exactly 2 polar_cats; got "
+                f"{len(self.polar_cats)}: {self.polar_cats}"
+            )
 
         P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats = \
             self._embed_and_project_pca(n_pca_components, center)
 
         return {
-            cat: self._fit_lda_for_target(
-                estimation_method,
-                cat, P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats, priors = clf_priors
-            )
-            for cat in self.polar_cats
+            "pos": self._fit_lda_for_polarity(
+                estimation_method, "pos", P_pca, pca_comps_signed,
+                explained_var, all_row_data, all_cats, priors=clf_priors,
+            ),
+            "neg": self._fit_lda_for_polarity(
+                estimation_method, "neg", N_pca, pca_comps_signed,
+                explained_var, all_row_data, all_cats, priors=clf_priors,
+            ),
         }
 
     def _embed_and_project_pca(
@@ -414,56 +360,60 @@ class EPODimension(SemanticDimension):
 
         return P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats
 
-    def _fit_lda_for_target(
+    def _fit_lda_for_polarity(
         self,
         estimation_method: str,
-        target_cat: str,
-        P_pca,
-        N_pca,
+        pole: str,
+        X_pca,
         pca_comps_signed,
         explained_var,
         all_row_data,
         all_cats,
-        priors
+        priors=None,
     ) -> dict:
-        """Fit a 3-class LDA or QDA for one target_cat vs nuisance in PCA space."""
+        """Fit a binary LDA or QDA on one polarity's PCA projections.
+
+        Each PCA-projected pole is one training point, labelled by its
+        polar_cat. Class indices follow the order of self.polar_cats:
+            0 -> polar_cats[0]
+            1 -> polar_cats[1]
+        """
         from sklearn.discriminant_analysis import (
             LinearDiscriminantAnalysis,
             QuadraticDiscriminantAnalysis,
         )
 
-        X_lda_rows, y_lda = [], []
-        for i, (cat, pos_label, neg_label) in enumerate(all_row_data):
-            is_target = (cat == target_cat)
-            X_lda_rows.extend([P_pca[i], N_pca[i]])
-            y_lda.extend([1 if is_target else 2, 0 if is_target else 2])
-
-        X_lda = np.array(X_lda_rows)
-        y_lda = np.array(y_lda)
-        class_labels = {0: "neg_target", 1: "pos_target", 2: "nuisance"}
+        cat_to_idx = {c: i for i, c in enumerate(self.polar_cats)}
+        y = np.array([cat_to_idx[c] for c in all_cats])
+        X = np.asarray(X_pca)
+        class_labels = {i: c for c, i in cat_to_idx.items()}
 
         if estimation_method == "qda":
-            clf = QuadraticDiscriminantAnalysis(solver="eigen",shrinkage="auto", priors=priors)
+            clf = QuadraticDiscriminantAnalysis(priors=priors)
         else:
-            clf = LinearDiscriminantAnalysis(solver="eigen", shrinkage="auto", priors=priors)
-        clf.fit(X_lda, y_lda)
+            clf = LinearDiscriminantAnalysis(
+                solver="eigen", shrinkage="auto", priors=priors,
+            )
+        clf.fit(X, y)
 
-        y_pred  = clf.predict(X_lda)
+        y_pred  = clf.predict(X)
         metrics = {
-            "precision": precision_score(y_lda, y_pred, **_SKL_KW),
-            "recall":    recall_score(y_lda, y_pred, **_SKL_KW),
-            "accuracy":  accuracy_score(y_lda, y_pred),
+            "precision": precision_score(y, y_pred, **_SKL_KW),
+            "recall":    recall_score(y, y_pred, **_SKL_KW),
+            "accuracy":  accuracy_score(y, y_pred),
         }
 
         return {
             "estimation_method":      estimation_method,
+            "pole":                   pole,
             "classifier":             clf,
             "pca_components":         pca_comps_signed,
             "pca_explained_variance": explained_var,
             "metrics":                metrics,
             "y_pred":                 y_pred,
-            "y_true":                 y_lda,
+            "y_true":                 y,
             "class_labels":           class_labels,
+            "all_row_data":           all_row_data,
         }
 
     def orthogonalize(

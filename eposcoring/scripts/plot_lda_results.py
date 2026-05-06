@@ -22,7 +22,7 @@ import ipywidgets as widgets
 from IPython.display import display
 from sklearn.inspection import DecisionBoundaryDisplay
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
-from eposcoring.dimensions.dimension_validation import _LABEL_TO_INT
+_LABEL_TO_INT = {"neg_target": 0, "pos_target": 1, "nuisance": 2}
 
 _POLE_MARKERS = {"pos": "^", "neg": "v"}
 

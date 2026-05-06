@@ -1,52 +1,25 @@
 """
-eval_oos_local(epo_dim, clf_results, csv_path)
+Out-of-sample validation for the two-branch (pos/neg) classifier built by
+EPODimension.create_epo_space.
 
-Evaluates all categories on out-of-sample validation sentences.
+Validation CSV format
+---------------------
+Columns: id, sentence, <Cat1>, <Cat2>
+where <Cat1>/<Cat2> are the two polar_cats. Each category column contains:
+    0 -> negative-sentiment example of this category
+    1 -> positive-sentiment example of this category
+    2 -> neutral / not applicable
 
-The CSV has columns: id, sentence, <Cat1>, <Cat2>, ...
-Each category column contains integer class labels:
-    0 → neg_target
-    1 → pos_target
-    2 → nuisance
-
-Pipeline:
-  1. Load CSV and embed sentences once.
-  2. For each category: project embeddings to PCA space.
-  3. Call classifier.predict() and attach predicted labels.
-  4. Return labeled results.
+A single row contributes one eval point per non-neutral column (so a row
+labelled non-neutral on both columns produces two independent eval points).
+Each eval point is routed to clf_pos (column value 1) or clf_neg (value 0);
+the classifier predicts which polar_cat the sentence belongs to and the
+prediction is compared against the column it came from.
 """
 
 import numpy as np
 import pandas as pd
 import torch
-import matplotlib.pyplot as plt
-
-
-_INT_TO_LABEL = {0: "neg_target", 1: "pos_target", 2: "nuisance"}
-
-def _project_single_cat(df, embs, clf_result: dict, target_cat: str) -> dict:
-    """Project embeddings to PCA space for one target_cat.
-
-    Args:
-        df:         Validation DataFrame with columns id, sentence, and one
-                    integer column per category (0=neg_target, 1=pos_target,
-                    2=nuisance).
-        embs:       ndarray (n, emb_dim) — already-embedded sentences.
-        clf_result: Dict returned by analyze_polar_pairs_pca_lda_all for target_cat.
-        target_cat: Name of the category column to evaluate.
-
-    Returns a dict with:
-        "scores"  — DataFrame with columns id, sentence, true_class.
-        "X_pca"   — ndarray (n, n_pca_components) for passing to classifier.predict().
-    """
-    pca_comps = clf_result["pca_components"]
-    df = df.copy()
-    df["true_class"] = df[target_cat].map(_INT_TO_LABEL)
-    X_pca = embs @ pca_comps.T
-    return {
-        "scores": df[["id", "sentence", "true_class"]],
-        "X_pca":  X_pca,
-    }
 
 
 def _embed_sentences(sentences, epo_dim):
@@ -65,7 +38,7 @@ def _embed_sentences(sentences, epo_dim):
     embeddings = []
     for sent in sentences:
         enc = lm.tokenizer(sent, return_tensors="pt", padding=True).to(device)
-        attention = enc["attention_mask"][0]      # (seq_len,)
+        attention = enc["attention_mask"][0]
         n_tokens = int(attention.sum().item())
 
         with torch.no_grad():
@@ -77,205 +50,166 @@ def _embed_sentences(sentences, epo_dim):
             else:
                 emb = torch.stack([states[l] for l in layers]).sum(0).squeeze(0)
 
-        # mean pool over real tokens (exclude padding; keep CLS if present)
-        token_embs = emb[:n_tokens]               # (n_tokens, emb_dim)
+        token_embs = emb[:n_tokens]
         mean_emb = token_embs.mean(dim=0).cpu().numpy()
         embeddings.append(mean_emb)
 
     return np.array(embeddings)
 
 
-def eval_lda_on_validation(
-    epo_dim,
-    lda_result: dict,
-    target_cat: str,
-    csv_path: str,
-    set_map: dict = None,
-) -> dict:
-    """Score validation sentences through already-fitted LDA axes.
+def _resolve_cat_columns(df, polar_cats):
+    """Map each polar_cat to its CSV column name (case-insensitive)."""
+    csv_cols_lower = {c.lower(): c for c in df.columns}
+    cat_to_col = {}
+    for cat in polar_cats:
+        if cat.lower() not in csv_cols_lower:
+            raise ValueError(
+                f"Category column for '{cat}' not found in CSV. "
+                f"Available columns: {list(df.columns)}"
+            )
+        cat_to_col[cat] = csv_cols_lower[cat.lower()]
+    return cat_to_col
+
+
+def _build_eval_table(df, polar_cats):
+    """Melt the CSV into one row per eval point.
+
+    Returns a DataFrame with columns:
+        id, sentence, true_cat, branch ('pos'|'neg'), row_idx
+    where row_idx is the original DataFrame row index (used to index back
+    into the embedding matrix).
+    """
+    cat_to_col = _resolve_cat_columns(df, polar_cats)
+
+    rows = []
+    for row_idx, row in df.iterrows():
+        for cat in polar_cats:
+            val = row[cat_to_col[cat]]
+            if pd.isna(val) or int(val) == 2:
+                continue
+            v = int(val)
+            if v not in (0, 1):
+                raise ValueError(
+                    f"Unexpected value {val!r} in column '{cat_to_col[cat]}' "
+                    f"at row {row_idx}. Expected 0, 1, or 2."
+                )
+            rows.append({
+                "id":       row.get("id", row_idx),
+                "sentence": row["sentence"],
+                "true_cat": cat,
+                "branch":   "pos" if v == 1 else "neg",
+                "row_idx":  row_idx,
+            })
+            break   # main-cat takes priority; do not also append for nuisance
+
+    print(rows)
+    return pd.DataFrame(rows)
+
+
+def eval_oos_local(epo_dim, epo_space, csv_path):
+    """Evaluate the two-branch classifier on a validation CSV.
 
     Args:
-        epo_dim:     EPODimension instance (supplies language model + config).
-        lda_result:  Dict returned by epo_dim.analyze_polar_pairs_pca_lda().
-        target_cat:  The category that was used as target when running LDA.
-        csv_path:    Path to the validation CSV.
-        set_map:     Optional dict mapping integer set IDs to (polar_cat, pole)
-                     tuples, e.g. {1: ("substance", "pos"), ...}.
-                     Defaults to the built-in _SET_MAP.
+        epo_dim:    EPODimension instance.
+        epo_space:  Dict returned by epo_dim.create_epo_space().
+                    Expected shape: {"pos": branch_result, "neg": branch_result}
+        csv_path:   Path to the validation CSV.
+
+    Returns:
+        dict with:
+            "scores":  DataFrame, one row per eval point, columns
+                       [id, sentence, true_cat, branch, pred_cat, correct].
+            "metrics": dict produced by compute_metrics.
+    """
+    polar_cats = list(epo_dim.polar_cats)
+    if len(polar_cats) != 2:
+        raise ValueError(
+            f"eval_oos_local expects exactly 2 polar_cats; got "
+            f"{len(polar_cats)}: {polar_cats}"
+        )
+    if "pos" not in epo_space or "neg" not in epo_space:
+        raise ValueError(
+            f"epo_space must contain 'pos' and 'neg' keys; got {list(epo_space.keys())}"
+        )
+
+    df = pd.read_csv(csv_path)
+    eval_tbl = _build_eval_table(df, polar_cats)
+    if eval_tbl.empty:
+        raise ValueError("No eval points found — every row was neutral on both categories.")
+
+    print(f"Embedding {len(df)} sentences for {len(eval_tbl)} eval points…")
+    sent_embs = _embed_sentences(df["sentence"].tolist(), epo_dim)
+
+    # Both branches share the same PCA basis; project once.
+    pca_comps = epo_space["pos"]["pca_components"]
+    X_pca_all = sent_embs @ pca_comps.T
+
+    pred_cats = []
+    for branch, idx in zip(eval_tbl["branch"].values, eval_tbl["row_idx"].values):
+        clf          = epo_space[branch]["classifier"]
+        class_labels = epo_space[branch]["class_labels"]
+        y_pred       = int(clf.predict(X_pca_all[idx:idx + 1])[0])
+        pred_cats.append(class_labels[y_pred])
+
+    eval_tbl["pred_cat"] = pred_cats
+    eval_tbl["correct"]  = eval_tbl["pred_cat"] == eval_tbl["true_cat"]
+
+    metrics = compute_metrics(eval_tbl, polar_cats)
+    return {"scores": eval_tbl, "metrics": metrics}
+
+
+def compute_metrics(eval_tbl, polar_cats):
+    """Branch-level accuracy + per-category precision/recall (pooled across branches).
+
+    Args:
+        eval_tbl:   DataFrame with columns true_cat, pred_cat, branch, correct.
+        polar_cats: List of two category names.
 
     Returns:
         dict with keys:
-            "scores"         DataFrame — one row per sentence with columns
-                             [id, set, set_label, sentence, lda_class,
-                              pole, LD1, LD2]
-            "class_summary"  DataFrame — mean, SD, min, max of LD1/LD2 per
-                             lda_class, MultiIndex (class, stat)
-            "train_class_means"  class_means from the lda_result for reference
+            "accuracy_pos"  -- accuracy on the pos-branch eval points
+            "accuracy_neg"  -- accuracy on the neg-branch eval points
+            "accuracy"      -- overall accuracy across both branches
+            "<cat1>": {"precision": float, "recall": float, "support": int}
+            "<cat2>": {"precision": float, "recall": float, "support": int}
     """
-    active_set_map = set_map if set_map is not None else _SET_MAP
-    pca_comps = lda_result["pca_components"]         # (k, emb_dim)
-    ld_vecs   = lda_result["lda_vectors_pca"]        # (2, k)
+    metrics = {}
 
-    # ── load CSV ──────────────────────────────────────────────────────────────
-    df = pd.read_csv(csv_path)
-    df["polar_cat"] = df["set"].map(lambda s: active_set_map.get(s, (None, None))[0])
-    df["pole"]      = df["set"].map(lambda s: active_set_map.get(s, (None, None))[1])
+    for branch in ("pos", "neg"):
+        sub = eval_tbl[eval_tbl["branch"] == branch]
+        metrics[f"accuracy_{branch}"] = float(sub["correct"].mean()) if len(sub) else float("nan")
+        metrics[f"n_{branch}"]        = int(len(sub))
 
-    # assign LDA class label
-    def _lda_class(row):
-        if row["polar_cat"] == target_cat:
-            return "pos_target" if row["pole"] == "pos" else "neg_target"
-        return "nuisance"
+    metrics["accuracy"] = float(eval_tbl["correct"].mean())
+    metrics["n_total"]  = int(len(eval_tbl))
 
-    df["lda_class"] = df.apply(_lda_class, axis=1)
+    for cat in polar_cats:
+        tp = int(((eval_tbl["true_cat"] == cat) & (eval_tbl["pred_cat"] == cat)).sum())
+        fp = int(((eval_tbl["true_cat"] != cat) & (eval_tbl["pred_cat"] == cat)).sum())
+        fn = int(((eval_tbl["true_cat"] == cat) & (eval_tbl["pred_cat"] != cat)).sum())
 
-    # ── embed ─────────────────────────────────────────────────────────────────
-    print(f"Embedding {len(df)} validation sentences…")
-    embs = _embed_sentences(df["sentence"].tolist(), epo_dim)  # (n, emb_dim)
+        precision = tp / (tp + fp) if (tp + fp) > 0 else float("nan")
+        recall    = tp / (tp + fn) if (tp + fn) > 0 else float("nan")
+        metrics[cat] = {
+            "precision": float(precision),
+            "recall":    float(recall),
+            "support":   tp + fn,
+        }
 
-    # ── project ──────────────────────────────────────────────────────────────
-    pca_proj = embs @ pca_comps.T          # (n, k)
-    ld_proj  = pca_proj @ ld_vecs.T        # (n, 2)
-
-    df["LD1"] = ld_proj[:, 0]
-    df["LD2"] = ld_proj[:, 1]
-
-    # ── class summary ─────────────────────────────────────────────────────────
-    stat_rows = {}
-    for cls in ["neg_target", "pos_target", "nuisance"]:
-        mask = df["lda_class"] == cls
-        vals = ld_proj[mask.values]
-        if len(vals) == 0:
-            continue
-        stat_rows[(cls, "mean")] = vals.mean(axis=0)
-        stat_rows[(cls, "sd")]   = vals.std(axis=0)
-        stat_rows[(cls, "min")]  = vals.min(axis=0)
-        stat_rows[(cls, "max")]  = vals.max(axis=0)
-
-    df_summary = pd.DataFrame(stat_rows, index=["LD1", "LD2"]).T
-    df_summary.index = pd.MultiIndex.from_tuples(df_summary.index,
-                                                  names=["class", "stat"])
-
-    return {
-        "scores": df[["id", "set", "set_label", "polar_cat", "pole",
-                       "lda_class", "sentence", "LD1", "LD2"]],
-        "class_summary": df_summary,
-        "train_class_means": lda_result["class_means"],
-    }
+    return metrics
 
 
-def eval_oos_local(
-    epo_dim,
-    clf_results: dict,
-    csv_path: str,
-) -> dict:
-    """Embed validation sentences, classify each category, return labeled results.
-
-    CSV format: id, sentence, <Cat1>, <Cat2>, ... where category columns
-    contain integer class labels (0=neg_target, 1=pos_target, 2=nuisance).
-
-    Args:
-        epo_dim:     EPODimension instance.
-        clf_results: Dict mapping cat name → classifier result dict.
-        csv_path:    Path to the validation CSV.
-
-    Returns:
-        dict {cat: {"scores": DataFrame with epo_label_<cat> column, "X_pca": ndarray}}
-    """
-    df = pd.read_csv(csv_path)
-    print(f"Embedding {len(df)} validation sentences…")
-    embs = _embed_sentences(df["sentence"].tolist(), epo_dim)
-
-    projections = {
-        cat: _project_single_cat(df, embs, clf_result, cat)
-        for cat, clf_result in clf_results.items()
-    }
-    return label_data(clf_results, projections)
-
-
-def label_data(
-    clf_results: dict,
-    projections: dict,
-) -> dict:
-    """Apply classifier to PCA-projected data and attach predicted labels.
-
-    Args:
-        clf_results:  Dict mapping cat name → classifier result dict.
-        projections:  Dict mapping cat name → _project_single_cat output.
-
-    Returns:
-        projections with an epo_label_<cat> column added to each scores DataFrame.
-    """
-    data = projections.copy()
-
-    for cat in data:
-        print(cat)
-        clf    = clf_results[cat]["classifier"]
-        X_pca  = projections[cat]["X_pca"]
-        y_pred = clf.predict(X_pca)
-        data[cat]["scores"]["epo_label_" + cat] = y_pred
-
-    return data
-
-
-def performance_metrics():
-    """Compute accuracy, precision and recall for each category
-    """
-    return None
-
-
-def plot_lda_validation(eval_result: dict, target_cat: str):
-    """Scatter plot of LD1/LD2 for the validation sentences.
-
-    Overlays training class means (from lda_result) as large crosses.
-
-    Args:
-        eval_result:  Dict returned by eval_lda_on_validation().
-        target_cat:   Used only for the plot title.
-
-    Returns:
-        fig, ax
-    """
-    scores = eval_result["scores"]
-    train_cm = eval_result["train_class_means"]
-
-    class_style = {
-        "pos_target": dict(color="#2196F3", marker="^", label="pos_target (val)"),
-        "neg_target": dict(color="#E53935", marker="v", label="neg_target (val)"),
-        "nuisance":   dict(color="#9E9E9E", marker="o", label="nuisance (val)"),
-    }
-
-    fig, ax = plt.subplots(figsize=(7, 6))
-
-    for cls, style in class_style.items():
-        mask = scores["lda_class"] == cls
-        ax.scatter(
-            scores.loc[mask, "LD1"], scores.loc[mask, "LD2"],
-            color=style["color"], marker=style["marker"],
-            alpha=0.6, s=50, label=style["label"], linewidths=0,
+def format_metrics(metrics, polar_cats):
+    """Human-readable string summary of compute_metrics output."""
+    lines = [
+        f"accuracy_pos : {metrics['accuracy_pos']:.3f}  (n={metrics['n_pos']})",
+        f"accuracy_neg : {metrics['accuracy_neg']:.3f}  (n={metrics['n_neg']})",
+        f"accuracy     : {metrics['accuracy']:.3f}  (n={metrics['n_total']})",
+    ]
+    for cat in polar_cats:
+        m = metrics[cat]
+        lines.append(
+            f"{cat:>10s}   precision={m['precision']:.3f}   "
+            f"recall={m['recall']:.3f}   support={m['support']}"
         )
-
-    # training class means + SD bars
-    for cls in ["neg_target", "pos_target", "nuisance"]:
-        if (cls, "mean") not in train_cm.index:
-            continue
-        mu = train_cm.loc[(cls, "mean")]
-        sd = train_cm.loc[(cls, "sd")]
-        color = class_style[cls]["color"]
-        ax.scatter(mu["LD1"], mu["LD2"], color=color, marker="X",
-                   s=200, zorder=6, edgecolors="black", linewidths=0.5)
-        ax.errorbar(mu["LD1"], mu["LD2"],
-                    xerr=sd["LD1"], yerr=sd["LD2"],
-                    fmt="none", color=color, alpha=0.5,
-                    capsize=4, linewidth=1.2, zorder=5)
-        ax.annotate(f"{cls}\n(train μ)", (mu["LD1"], mu["LD2"]),
-                    xytext=(5, 4), textcoords="offset points",
-                    fontsize=7.5, color=color)
-
-    ax.axhline(0, color="lightgrey", lw=0.8, ls="--")
-    ax.axvline(0, color="lightgrey", lw=0.8, ls="--")
-    ax.set_xlabel("LD1"); ax.set_ylabel("LD2")
-    ax.set_title(f"LDA validation — target: {target_cat}", fontweight="bold")
-    ax.legend(fontsize=8, loc="best", framealpha=0.6)
-    fig.tight_layout()
-    return fig, ax
+    return "\n".join(lines)
