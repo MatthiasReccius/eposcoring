@@ -54,13 +54,7 @@ def optimize_n_pca_components(
     clf_priors: list = None,
     center: bool = True,
 ) -> dict:
-    """Sweep n_pca_components, running stepwise polar-pair selection at each n.
-
-    For each candidate n, calls stepwise_select_polar_pairs at that n and
-    records the best polar-pair combination found together with its metrics.
-    The optimal n is then chosen by `metric` across the per-n stepwise
-    winners. The pairs accepted at each n are documented in
-    metrics_by_n[n_pairs_<cat>] and in all_pair_indices.
+    """Sweep n_pca_components and pick the value maximising `metric`.
 
     Args:
         epo_dim:            EPODimension instance.
@@ -70,27 +64,20 @@ def optimize_n_pca_components(
         estimation_method:  'lda' or 'qda'. Forwarded to create_epo_space.
         metric:             Scalar metric to maximise. Must be a column in the
                             returned metrics_by_n DataFrame:
-                                'accuracy'             — overall balanced accuracy
-                                'accuracy_pos'         — pos-branch balanced accuracy
-                                'accuracy_neg'         — neg-branch balanced accuracy
+                                'accuracy'             — overall pooled accuracy
+                                'accuracy_pos'         — pos-branch accuracy
+                                'accuracy_neg'         — neg-branch accuracy
                                 '<cat>_precision'      — per-category precision
                                 '<cat>_recall'         — per-category recall
         clf_priors:         Forwarded to create_epo_space.
-        center:             Forwarded to create_epo_space.
 
     Returns:
         dict with keys:
-            best_n             int
-            best_score         float
-            best_pair_indices  {cat: [accepted indices]} at best_n
-            best_metrics       full metrics dict at best_n
-            metrics_by_n       DataFrame indexed by n with metric columns plus
-                               n_pairs_<cat> documenting how many pairs were
-                               accepted per category at that n
-            all_pair_indices   {n: {cat: [accepted indices]}}
-            all_histories      {n: stepwise history DataFrame}
-            all_epo_spaces     {n: best_epo_space at that n}
-            all_scored_tables  {n: best_scored_table at that n}
+            best_n            int
+            best_score        float
+            metrics_by_n      DataFrame indexed by n with one column per metric
+            all_epo_spaces    {n: epo_space dict from create_epo_space}
+            all_scored_tables {n: scored eval_tbl DataFrame}
     """
     if candidates is None:
         candidates = [5, 10, 15, 20, 25, 30]
@@ -102,49 +89,56 @@ def optimize_n_pca_components(
             f"{len(polar_cats)}: {polar_cats}"
         )
 
-    rows              = {}
-    all_pair_indices  = {}
-    all_best_metrics  = {}
-    all_histories     = {}
-    all_epo_spaces    = {}
-    all_scored_tables = {}
-
-    # ── load + embed validation sentences once ────────────────────────────
-    print("Embedding validation sentences (once)…")
+    # ── load + embed validation sentences once ───────────────────────────────
+    print("Embedding validation sentences (once for all candidates)…")
     df_val = pd.read_csv(csv_path)
     sent_embs = _embed_sentences(df_val["sentence"].tolist(), epo_dim)
+    print(f"  {len(df_val)} sentences embedded.")
+
     eval_tbl = _build_eval_table(df_val, polar_cats)
     if eval_tbl.empty:
         raise ValueError("No eval points found — every row was neutral on both categories.")
-    print(f"  {len(df_val)} sentences embedded; {len(eval_tbl)} eval points.\n")
+    print(f"  {len(eval_tbl)} eval points routed.\n")
+
+    # ── sweep ────────────────────────────────────────────────────────────────
+    rows              = {}
+    all_epo_spaces    = {}
+    all_scored_tables = {}
 
     for n in candidates:
-        print(f"\n=== n_pca_components = {n} ===")
+        print(f"n_pca_components = {n}")
         try:
-            res = stepwise_select_polar_pairs(
-                epo_dim=epo_dim,
-                csv_path=csv_path,
+            epo_space = epo_dim.create_epo_space(
                 n_pca_components=n,
                 estimation_method=estimation_method,
-                metric=metric,
                 clf_priors=clf_priors,
-                center=center,
-                sent_embs=sent_embs,
-                eval_tbl=eval_tbl
+                center=center
             )
         except (np.linalg.LinAlgError, ValueError) as e:
             print(f"  skipped: {e}\n")
             continue
+        all_epo_spaces[n] = epo_space
 
-        flat = _flatten_metrics(res["best_metrics"], polar_cats)
-        flat[f"n_pairs_{polar_cats[0]}"] = len(res["best_pair_indices"][polar_cats[0]])
-        flat[f"n_pairs_{polar_cats[1]}"] = len(res["best_pair_indices"][polar_cats[1]])
-        rows[n]              = flat
-        all_pair_indices[n]  = res["best_pair_indices"]
-        all_best_metrics[n]  = res["best_metrics"]
-        all_histories[n]     = res["history"]
-        all_epo_spaces[n]    = res["best_epo_space"]
-        all_scored_tables[n] = res["best_scored_table"]
+        scored = _score_with_space(eval_tbl, sent_embs, epo_space)
+        m      = compute_metrics(scored, polar_cats)
+        all_scored_tables[n] = scored
+
+        flat = {
+            "accuracy":     m["accuracy"],
+            "accuracy_pos": m["accuracy_pos"],
+            "accuracy_neg": m["accuracy_neg"],
+        }
+        for cat in polar_cats:
+            flat[f"{cat}_precision"] = m[cat]["precision"]
+            flat[f"{cat}_recall"]    = m[cat]["recall"]
+        rows[n] = flat
+
+        print(f"  acc={m['accuracy']:.3f}  acc_pos={m['accuracy_pos']:.3f}  "
+              f"acc_neg={m['accuracy_neg']:.3f}")
+        for cat in polar_cats:
+            print(f"  {cat:>10s}  prec={m[cat]['precision']:.3f}  "
+                  f"rec={m[cat]['recall']:.3f}  support={m[cat]['support']}")
+        print()
 
     if not rows:
         raise ValueError("All candidates were skipped — check candidates / data.")
@@ -162,282 +156,14 @@ def optimize_n_pca_components(
         raise ValueError(f"metric '{metric}' is NaN for every candidate.")
     best_n     = int(best_idx)
     best_score = float(metrics_by_n.loc[best_n, metric])
-    print(f"\nOptimal n_pca_components = {best_n}  ({metric} = {best_score:.3f})")
-    print(f"  Selected pairs: "
-          f"{polar_cats[0]} -> {all_pair_indices[best_n][polar_cats[0]]}, "
-          f"{polar_cats[1]} -> {all_pair_indices[best_n][polar_cats[1]]}")
+    print(f"Optimal n_pca_components = {best_n}  ({metric} = {best_score:.3f})")
 
     return {
         "best_n":            best_n,
         "best_score":        best_score,
-        "best_pair_indices": all_pair_indices[best_n],
-        "best_metrics":      all_best_metrics[best_n],
         "metrics_by_n":      metrics_by_n,
-        "all_pair_indices":  all_pair_indices,
-        "all_histories":     all_histories,
         "all_epo_spaces":    all_epo_spaces,
         "all_scored_tables": all_scored_tables,
-    }
-
-
-def _flatten_metrics(m: dict, polar_cats: list) -> dict:
-    """Flatten the nested compute_metrics output into a single-level dict
-    suitable for use as DataFrame row / metric lookup."""
-    flat = {
-        "accuracy":     m["accuracy"],
-        "accuracy_pos": m["accuracy_pos"],
-        "accuracy_neg": m["accuracy_neg"],
-    }
-    for cat in polar_cats:
-        flat[f"{cat}_precision"] = m[cat]["precision"]
-        flat[f"{cat}_recall"]    = m[cat]["recall"]
-    return flat
-
-
-def _alternating_pair_indices(n0: int, n1: int, min_pairs: int):
-    """Yield (cat_idx, pair_idx) for forward selection past the initial 2+2.
-
-    Order: cat0[2], cat1[2], cat0[3], cat1[3], … continuing past whichever
-    list is exhausted first.
-    """
-    i0, i1 = min_pairs, min_pairs
-    while i0 < n0 or i1 < n1:
-        if i0 < n0:
-            yield 0, i0
-            i0 += 1
-        if i1 < n1:
-            yield 1, i1
-            i1 += 1
-
-
-def stepwise_select_polar_pairs(
-    epo_dim,
-    csv_path: str,
-    n_pca_components: int = 1,
-    estimation_method: str = "lda",
-    metric: str = "accuracy",
-    clf_priors: list = None,
-    center: bool = True,
-    sent_embs = None,
-    eval_tbl = None,
-) -> dict:
-    """Greedy forward selection over polar_pairs.
-
-    Starts with the first k (LDA) or k*2 (QDA) pairs from each polar_cat, alternately
-    considers adding the next unused pair from main_cat (polar_cats[0]) and
-    nuisance_cat (polar_cats[1]). A candidate pair is **kept** iff it
-    strictly improves `metric`; otherwise it is **discarded** and the search
-    moves on to the next candidate.
-
-    n_pca_components is treated as an upper bound. On a fit error from
-    create_epo_space (LinAlgError, or ValueError such as "number of samples
-    must be more than the number of classes" / singular covariance) the
-    function decrements n_pca_components and retries until the fit succeeds
-    or n_pca_components = 1 also fails. The effective n_pca used for each
-    evaluation is recorded in the history. If even n_pca_components = 1
-    fails, the candidate (or baseline) is discarded with the underlying
-    error.
-
-    The original epo_dim.polar_pairs is restored before return (using
-    try/finally), so the function is non-destructive even if it raises.
-
-    Args:
-        epo_dim:           EPODimension instance.
-        csv_path:          Validation CSV path.
-        n_pca_components:  Upper bound on PCA dim. Clamped per step.
-        estimation_method: 'lda' or 'qda'. Forwarded to create_epo_space.
-        metric:            Column name to optimise. Same options as
-                           optimize_n_pca_components ('accuracy',
-                           'accuracy_pos', 'accuracy_neg',
-                           '<cat>_precision', '<cat>_recall').
-        clf_priors:        Forwarded to create_epo_space.
-
-    Returns:
-        dict with keys:
-            best_pair_indices  -- {cat_name: [accepted indices into the
-                                  original polar_pairs[i] list]}
-            best_score         -- best metric value attained
-            best_metrics       -- full metrics dict at best configuration
-            history            -- DataFrame with one row per evaluation
-                                  attempt: step, cat, pair_idx, kept,
-                                  error, plus all flat metrics.
-            best_epo_space     -- epo_space dict at the best configuration
-            best_scored_table  -- scored eval_tbl at the best configuration
-    """
-
-    if estimation_method == "lda":
-        min_pairs = max(2, n_pca_components)
-    else:
-        min_pairs = max(2, n_pca_components * 2)
-
-    print(f"min_pairs = {min_pairs}")
-    polar_cats = list(epo_dim.polar_cats)
-    if len(polar_cats) != 2:
-        raise ValueError(
-            f"stepwise_select_polar_pairs expects exactly 2 polar_cats; got "
-            f"{len(polar_cats)}: {polar_cats}"
-        )
-    polar_pairs_orig = [list(pp) for pp in epo_dim.polar_pairs]
-    n0, n1 = len(polar_pairs_orig[0]), len(polar_pairs_orig[1])
-    if n0 < min_pairs or n1 < min_pairs:
-        raise ValueError(
-            f"each polar_cat must have ≥{min_pairs} pairs; "
-            f"got n0={n0}, n1={n1}."
-        )
-
-    # ── load + embed validation sentences once ────────────────────────────
-
-    if sent_embs is None and eval_tbl is None:
-        print("Embedding validation sentences (once)…")
-        df_val = pd.read_csv(csv_path)
-        sent_embs = _embed_sentences(df_val["sentence"].tolist(), epo_dim)
-        eval_tbl = _build_eval_table(df_val, polar_cats)
-        if eval_tbl.empty:
-            raise ValueError("No eval points found — every row was neutral on both categories.")
-        print(f"  {len(df_val)} sentences embedded; {len(eval_tbl)} eval points.\n")
-        
-    def _evaluate(selected_idx):
-        """Mutate epo_dim.polar_pairs, fit + score with n_pca fallback retry.
-
-        Tries the user-supplied n_pca_components first; on LinAlgError or
-        ValueError from create_epo_space (singular covariance, samples-vs-
-        classes, etc.), decrements n_pca and retries until success or until
-        n_pca = 1 also fails (in which case the last error is re-raised).
-
-        Returns (score, full_metrics, flat_metrics, epo_space, scored_table,
-                 effective_n_pca).
-        """
-
-        epo_dim.polar_pairs = [
-            [polar_pairs_orig[c][i] for i in selected_idx[c]]
-            for c in (0, 1)
-        ]
-        n = n_pca_components
-        epo_space = None
-        while n >= 1:
-            try:
-                epo_space = epo_dim.create_epo_space(
-                    n_pca_components=n,
-                    estimation_method=estimation_method,
-                    clf_priors=clf_priors,
-                    center=center,
-                )
-                break
-            except (np.linalg.LinAlgError, ValueError) as e:
-                if n == 1:
-                    raise
-                print(f"    n_pca={n} failed ({e}); retrying with n_pca={n - 1}")
-                n -= 1
-        scored = _score_with_space(eval_tbl, sent_embs, epo_space)
-        m      = compute_metrics(scored, polar_cats)
-        flat   = _flatten_metrics(m, polar_cats)
-        return flat[metric], m, flat, epo_space, scored, n
-    
-    baseline_range  = range(0,min_pairs)
-    selected_idx    = [list(baseline_range), list(baseline_range)]
-    history         = []
-    nan_metric_cols = {
-        "accuracy":     float("nan"),
-        "accuracy_pos": float("nan"),
-        "accuracy_neg": float("nan"),
-    }
-    for c in polar_cats:
-        nan_metric_cols[f"{c}_precision"] = float("nan")
-        nan_metric_cols[f"{c}_recall"]    = float("nan")
-
-    if metric not in nan_metric_cols:
-        raise ValueError(
-            f"metric '{metric}' not available; choose from {list(nan_metric_cols.keys())}"
-        )
-
-    try:
-        # ── baseline: first min_pairs pairs per cat ───────────────────────────────
-        print(f"baseline: {polar_cats[0]}{min_pairs} + {polar_cats[1]}{min_pairs}")
-        try:
-            base_score, base_m, base_flat, best_space, best_scored, base_n = \
-                _evaluate(selected_idx)
-        except (np.linalg.LinAlgError, ValueError) as e:
-            raise ValueError(
-                f"Baseline ({min_pairs} pairs per cat) configuration failed even at "
-                f"n_pca_components=1: {e}. "
-                f"Try estimation_method='lda' or supply more polar_pairs."
-            )
-        best_score   = base_score
-        best_metrics = base_m
-        print(f"  effective n_pca={base_n}  {metric}={base_score:.3f}  "
-              f"acc={base_m['accuracy']:.3f}  "
-              f"acc_pos={base_m['accuracy_pos']:.3f}  acc_neg={base_m['accuracy_neg']:.3f}")
-        history.append({
-            "step":     "baseline",
-            "cat":      None,
-            "pair_idx": None,
-            "n_pca":    base_n,
-            "kept":     True,
-            "error":    None,
-            **base_flat,
-        })
-
-        # ── alternating forward selection ─────────────────────────────────
-        for cat_idx, pair_idx in _alternating_pair_indices(n0, n1, min_pairs):
-            cat_name = polar_cats[cat_idx]
-            label    = f"add {cat_name}[{pair_idx}]"
-            print(f"\n{label}")
-
-            trial = [list(s) for s in selected_idx]
-            trial[cat_idx].append(pair_idx)
-
-            try:
-                score, m, flat, space, scored, eff_n = _evaluate(trial)
-            except (np.linalg.LinAlgError, ValueError) as e:
-                print(f"  error: {e}  → discarded")
-                history.append({
-                    "step":     label,
-                    "cat":      cat_name,
-                    "pair_idx": pair_idx,
-                    "n_pca":    None,
-                    "kept":     False,
-                    "error":    str(e),
-                    **nan_metric_cols,
-                })
-                continue
-
-            improved = pd.notna(score) and score > best_score
-            if improved:
-                selected_idx = trial
-                best_score   = score
-                best_metrics = m
-                best_space   = space
-                best_scored  = scored
-                print(f"  effective n_pca={eff_n}  {metric}={score:.3f}  → kept (improved)")
-            else:
-                print(f"  effective n_pca={eff_n}  {metric}={score:.3f}  → discarded (no improvement)")
-            history.append({
-                "step":     label,
-                "cat":      cat_name,
-                "pair_idx": pair_idx,
-                "n_pca":    eff_n,
-                "kept":     improved,
-                "error":    None,
-                **flat,
-            })
-
-    finally:
-        epo_dim.polar_pairs = polar_pairs_orig
-
-    print(
-        f"\nFinal selection: "
-        f"{polar_cats[0]} -> {selected_idx[0]}  "
-        f"{polar_cats[1]} -> {selected_idx[1]}  "
-        f"({metric}={best_score:.3f})"
-    )
-
-    return {
-        "best_pair_indices": {polar_cats[c]: list(selected_idx[c]) for c in (0, 1)},
-        "best_score":        best_score,
-        "best_metrics":      best_metrics,
-        "history":           pd.DataFrame(history),
-        "best_epo_space":    best_space,
-        "best_scored_table": best_scored,
     }
 
 

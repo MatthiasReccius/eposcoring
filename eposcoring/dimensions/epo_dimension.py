@@ -4,7 +4,7 @@ import collections
 from typing import NamedTuple, List, Optional
 from eposcoring.models.language_model import TransformersModel
 from eposcoring.dimensions.semantic_dimension import SemanticDimension
-from sklearn.metrics import precision_score, recall_score, balanced_accuracy_score
+from sklearn.metrics import precision_score, recall_score, accuracy_score
 
 _SKL_KW = dict(average="weighted", zero_division=0)
 
@@ -400,7 +400,7 @@ class EPODimension(SemanticDimension):
         metrics = {
             "precision": precision_score(y, y_pred, **_SKL_KW),
             "recall":    recall_score(y, y_pred, **_SKL_KW),
-            "accuracy":  balanced_accuracy_score(y, y_pred),
+            "accuracy":  accuracy_score(y, y_pred),
         }
 
         return {

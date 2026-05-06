@@ -485,10 +485,10 @@ EPO_DIMENSIONS = {
         "polar_cats": ["Substance", "Tone"],
         "polar_pairs": [
             [
-            ((f"Revenue increased {mask_token}.", 0, 20),(f"Revenue decreased {mask_token}.", 0, 20)),
-            ((f"Revenue has increased {mask_token}.", 0, 20),(f"Revenue has decreased {mask_token}.", 0, 20)),
+            ((f"Revenue increased {mask_token}.", 0, 20),(f"Revenue declined {mask_token}.", 0, 20)),
             ((f"Revenue growth was strong {mask_token}.", 0, 20),(f"Revenue growth was weak {mask_token}.", 0, 20)),
             ((f"Per-share earnings have momentum {mask_token}.", 0, 20),(f"Per-share earnings lack momentum {mask_token}.", 0, 20)),
+            ((f"Income has risen {mask_token}.", 0, 20),(f"Income has fallen {mask_token}.", 0, 20)),
             ((f"Margins have expanded {mask_token}.", 0, 20),(f"Margins have contracted {mask_token}.", 0, 20)),
             ((f"Margins are high {mask_token}.", 0, 20),(f"Margins are low {mask_token}.", 0, 20)),
             # ((f"Results exceeded expectations {mask_token}.", 0, 20),(f"Results came in below expectations {mask_token}.", 0, 20)),
@@ -571,9 +571,9 @@ EPO_DIMENSIONS = {
 
             [
             ((f"We are confident {mask_token}.", 0, 20),(f"We lack confidence in {mask_token}.", 0, 20)),
-            ((f"We are pleased {mask_token}.", 0, 20),(f"We are not pleased {mask_token}.", 0, 20)),
             ((f"There is plenty of confidence {mask_token}.", 0, 20),(f"There is a lack of confidence {mask_token}.", 0, 20)),
             ((f"We feel good about {mask_token}.", 0, 20),(f"We feel bad about {mask_token}.", 0, 20)),
+            ((f"We are pleased {mask_token}.", 0, 20),(f"We are not pleased {mask_token}.", 0, 20)),
             ((f"We are optimistic about {mask_token}.", 0, 20),(f"We are not optimistic about {mask_token}.", 0, 20)),
             ((f"We're optimistic.", 0, 20),(f"We're pessimistic.", 0, 20)),
             ((f"We are comfortable with {mask_token}.", 0, 20),(f"We're uncomfortable with {mask_token}.", 0, 20)),
