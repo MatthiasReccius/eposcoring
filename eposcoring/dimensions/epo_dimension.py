@@ -261,6 +261,8 @@ class EPODimension(SemanticDimension):
         n_pca_components: int = 10,
         center: bool = True,
         clf_priors: list = None,
+        precomputed_pos_embeds: list = None,
+        precomputed_neg_embeds: list = None,
     ) -> dict:
         """PCA + two binary classifiers, one per sentiment polarity.
 
@@ -278,6 +280,12 @@ class EPODimension(SemanticDimension):
             n_pca_components:  Number of PCs fed into each classifier.
             center:            Mean-centre the differential matrix before PCA.
             clf_priors:        Optional class priors for the classifier.
+            precomputed_pos_embeds: Optional list of pre-computed positive-pole
+                                    embeddings, one per pair in self.polar_pairs
+                                    (flat order: cat0 pairs then cat1 pairs).
+                                    When supplied together with
+                                    precomputed_neg_embeds, the LM is not invoked.
+            precomputed_neg_embeds: Counterpart for the negative pole.
 
         Returns:
             dict {"pos": branch_result, "neg": branch_result}, each branch
@@ -292,7 +300,11 @@ class EPODimension(SemanticDimension):
             )
 
         P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats = \
-            self._embed_and_project_pca(n_pca_components, center)
+            self._embed_and_project_pca(
+                n_pca_components, center,
+                precomputed_pos_embeds=precomputed_pos_embeds,
+                precomputed_neg_embeds=precomputed_neg_embeds,
+            )
 
         return {
             "pos": self._fit_lda_for_polarity(
@@ -309,8 +321,15 @@ class EPODimension(SemanticDimension):
         self,
         n_pca_components: int,
         center: bool,
+        precomputed_pos_embeds: list = None,
+        precomputed_neg_embeds: list = None,
     ):
         """Embed all polar pairs, run PCA on differentials, return signed PCA projections.
+
+        When `precomputed_pos_embeds` and `precomputed_neg_embeds` are both
+        provided, the LM embedding loop is skipped and the supplied vectors
+        are used directly. Their order must match the flat walk over
+        ``zip(self.polar_cats, self.polar_pairs)``.
 
         Returns:
             P_pca:            (n_total_pairs, k) — signed positive-pole projections
@@ -320,20 +339,38 @@ class EPODimension(SemanticDimension):
             all_row_data:     list of (cat, pos_label, neg_label)
             all_cats:         list of category strings, one per pair
         """
-        self.language_model.model.to(self.device)
-
-        all_pos_embeds, all_neg_embeds = [], []
         all_row_data = []
         all_cats = []
 
-        for cat, pairs in zip(self.polar_cats, self.polar_pairs):
-            for pos_tuple, neg_tuple in pairs:
-                pos_embed = self.get_pole_embedding("", [pos_tuple]).cpu().numpy().flatten()
-                neg_embed = self.get_pole_embedding("", [neg_tuple]).cpu().numpy().flatten()
-                all_pos_embeds.append(pos_embed)
-                all_neg_embeds.append(neg_embed)
-                all_row_data.append((cat, pos_tuple[0][:60].rstrip(), neg_tuple[0][:60].rstrip()))
-                all_cats.append(cat)
+        use_cache = (
+            precomputed_pos_embeds is not None
+            and precomputed_neg_embeds is not None
+        )
+
+        if use_cache:
+            all_pos_embeds = list(precomputed_pos_embeds)
+            all_neg_embeds = list(precomputed_neg_embeds)
+            for cat, pairs in zip(self.polar_cats, self.polar_pairs):
+                for pos_tuple, neg_tuple in pairs:
+                    all_row_data.append((cat, pos_tuple[0][:60].rstrip(), neg_tuple[0][:60].rstrip()))
+                    all_cats.append(cat)
+            if len(all_pos_embeds) != len(all_cats) or len(all_neg_embeds) != len(all_cats):
+                raise ValueError(
+                    f"precomputed embedding count "
+                    f"({len(all_pos_embeds)} pos / {len(all_neg_embeds)} neg) "
+                    f"does not match active polar_pairs ({len(all_cats)})."
+                )
+        else:
+            self.language_model.model.to(self.device)
+            all_pos_embeds, all_neg_embeds = [], []
+            for cat, pairs in zip(self.polar_cats, self.polar_pairs):
+                for pos_tuple, neg_tuple in pairs:
+                    pos_embed = self.get_pole_embedding("", [pos_tuple]).cpu().numpy().flatten()
+                    neg_embed = self.get_pole_embedding("", [neg_tuple]).cpu().numpy().flatten()
+                    all_pos_embeds.append(pos_embed)
+                    all_neg_embeds.append(neg_embed)
+                    all_row_data.append((cat, pos_tuple[0][:60].rstrip(), neg_tuple[0][:60].rstrip()))
+                    all_cats.append(cat)
 
         P_all = np.array(all_pos_embeds)
         N_all = np.array(all_neg_embeds)

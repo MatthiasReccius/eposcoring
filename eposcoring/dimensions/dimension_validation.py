@@ -53,6 +53,8 @@ def optimize_n_pca_components(
     metric: str = "accuracy",
     clf_priors: list = None,
     center: bool = True,
+    criterion: str = "strict",
+    tolerance: float = 0.005,
 ) -> dict:
     """Sweep n_pca_components, running stepwise polar-pair selection at each n.
 
@@ -77,6 +79,12 @@ def optimize_n_pca_components(
                                 '<cat>_recall'         — per-category recall
         clf_priors:         Forwarded to create_epo_space.
         center:             Forwarded to create_epo_space.
+        criterion:          Drop-acceptance rule for the backward elimination
+                            performed by stepwise_select_polar_pairs:
+                                'strict'        — drop only if score > best (default)
+                                'non_degrading' — drop if   score >= best
+                                'tolerance'     — drop if   score >= best - tolerance
+        tolerance:          Slack used when criterion == 'tolerance'.
 
     Returns:
         dict with keys:
@@ -130,7 +138,9 @@ def optimize_n_pca_components(
                 clf_priors=clf_priors,
                 center=center,
                 sent_embs=sent_embs,
-                eval_tbl=eval_tbl
+                eval_tbl=eval_tbl,
+                criterion=criterion,
+                tolerance=tolerance,
             )
         except (np.linalg.LinAlgError, ValueError) as e:
             print(f"  skipped: {e}\n")
@@ -194,20 +204,68 @@ def _flatten_metrics(m: dict, polar_cats: list) -> dict:
     return flat
 
 
-def _alternating_pair_indices(n0: int, n1: int, min_pairs: int):
-    """Yield (cat_idx, pair_idx) for forward selection past the initial 2+2.
+def _embed_all_polar_pairs(epo_dim, polar_pairs_orig):
+    """Embed every (pos, neg) pair in polar_pairs_orig once.
 
-    Order: cat0[2], cat1[2], cat0[3], cat1[3], … continuing past whichever
-    list is exhausted first.
+    Walks polar_pairs_orig in the same flat order that
+    EPODimension._embed_and_project_pca uses (outer = polar_cats, inner =
+    pairs), so the cached arrays are bit-for-bit identical to what
+    create_epo_space would compute on the live path.
+
+    Returns:
+        pos_cache: list[list[np.ndarray]], indexed [cat_idx][pair_idx_in_orig]
+        neg_cache: list[list[np.ndarray]], indexed [cat_idx][pair_idx_in_orig]
     """
-    i0, i1 = min_pairs, min_pairs
-    while i0 < n0 or i1 < n1:
-        if i0 < n0:
+    epo_dim.language_model.model.to(epo_dim.device)
+    pos_cache, neg_cache = [], []
+    for cat_pairs in polar_pairs_orig:
+        pos_row, neg_row = [], []
+        for pos_tuple, neg_tuple in cat_pairs:
+            pos_row.append(epo_dim.get_pole_embedding("", [pos_tuple]).cpu().numpy().flatten())
+            neg_row.append(epo_dim.get_pole_embedding("", [neg_tuple]).cpu().numpy().flatten())
+        pos_cache.append(pos_row)
+        neg_cache.append(neg_row)
+    return pos_cache, neg_cache
+
+
+def _alternating_pair_indices_desc(n0: int, n1: int, selected_idx: [list, list], min_pairs: int):
+    """Yield (cat_idx, pair_idx) for backward elimination.
+
+    Order: cat0[n0-1], cat1[n1-1], cat0[n0-2], cat1[n1-2], …, stopping at
+    min_pairs (indices < min_pairs are protected and never proposed for
+    removal). Continues past whichever cat hits its floor first.
+    """
+    i0, i1 = n0 - 1, n1 - 1
+    m0     = len(selected_idx[0])
+    m1     = len(selected_idx[1])
+    while (m0 >= min_pairs and i0 >= 0) or (m1 >= min_pairs and i1 >= 0):
+        if i0 >= 0:
             yield 0, i0
-            i0 += 1
-        if i1 < n1:
+            i0 -= 1
+        if i1 >= 0:
             yield 1, i1
-            i1 += 1
+            i1 -= 1
+
+
+def _accept_drop(score, best_score, criterion: str, tolerance: float) -> bool:
+    """Decide whether to accept dropping a polar pair given the new score.
+
+    'strict'        — drop only if score > best_score
+    'non_degrading' — drop if   score >= best_score
+    'tolerance'     — drop if   score >= best_score - tolerance
+    """
+    if pd.isna(score):
+        return False
+    if criterion == "strict":
+        return score > best_score
+    if criterion == "non_degrading":
+        return score >= best_score
+    if criterion == "tolerance":
+        return score >= best_score - tolerance
+    raise ValueError(
+        f"unknown criterion {criterion!r}; expected "
+        f"'strict', 'non_degrading', or 'tolerance'."
+    )
 
 
 def stepwise_select_polar_pairs(
@@ -220,30 +278,44 @@ def stepwise_select_polar_pairs(
     center: bool = True,
     sent_embs = None,
     eval_tbl = None,
+    criterion: str = "strict",
+    tolerance: float = 0.005,
 ) -> dict:
-    """Greedy forward selection over polar_pairs.
+    """Greedy backward elimination over polar_pairs.
 
-    Starts with the first k (LDA) or k*2 (QDA) pairs from each polar_cat, alternately
-    considers adding the next unused pair from main_cat (polar_cats[0]) and
-    nuisance_cat (polar_cats[1]). A candidate pair is **kept** iff it
-    strictly improves `metric`; otherwise it is **discarded** and the search
-    moves on to the next candidate.
+    Starts from the full polar_pairs ('kitchen-sink' baseline) and proposes
+    dropping one pair at a time, alternating between the two polar_cats
+    starting from the **last** index per cat:
+        cat0[n0-1], cat1[n1-1], cat0[n0-2], cat1[n1-2], …
+    Indices below `min_pairs = max(2, k)` for LDA / `max(2, 2k)` for QDA are
+    protected and never proposed for removal.
+
+    A candidate drop is accepted according to `criterion`:
+        'strict'        — drop only if score > best_score (default).
+        'non_degrading' — drop if   score >= best_score.
+        'tolerance'     — drop if   score >= best_score - tolerance.
+
+    All polar-pair pole embeddings are computed once at the start and reused
+    via the precomputed_pos_embeds / precomputed_neg_embeds pathway in
+    EPODimension.create_epo_space, so the LM is hit exactly twice per
+    original pair regardless of how many drops are evaluated.
 
     n_pca_components is treated as an upper bound. On a fit error from
     create_epo_space (LinAlgError, or ValueError such as "number of samples
     must be more than the number of classes" / singular covariance) the
     function decrements n_pca_components and retries until the fit succeeds
-    or n_pca_components = 1 also fails. The effective n_pca used for each
-    evaluation is recorded in the history. If even n_pca_components = 1
-    fails, the candidate (or baseline) is discarded with the underlying
-    error.
+    or n_pca_components = 1 also fails. If the baseline itself fails at
+    n_pca_components = 1, the call raises. If a candidate drop's fit fails
+    at every n, the pair is **retained** (drop rejected) and the failure is
+    recorded in the history.
 
     The original epo_dim.polar_pairs is restored before return (using
     try/finally), so the function is non-destructive even if it raises.
 
     Args:
         epo_dim:           EPODimension instance.
-        csv_path:          Validation CSV path.
+        csv_path:          Validation CSV path (only read when sent_embs /
+                           eval_tbl are not pre-supplied).
         n_pca_components:  Upper bound on PCA dim. Clamped per step.
         estimation_method: 'lda' or 'qda'. Forwarded to create_epo_space.
         metric:            Column name to optimise. Same options as
@@ -251,19 +323,33 @@ def stepwise_select_polar_pairs(
                            'accuracy_pos', 'accuracy_neg',
                            '<cat>_precision', '<cat>_recall').
         clf_priors:        Forwarded to create_epo_space.
+        center:            Forwarded to create_epo_space.
+        sent_embs:         Pre-computed validation sentence embeddings
+                           (optional; if both this and eval_tbl are None,
+                           csv_path is loaded and embedded here).
+        eval_tbl:          Pre-built eval table (optional, see sent_embs).
+        criterion:         Drop-acceptance rule; see above.
+        tolerance:         Slack used when criterion == 'tolerance'.
 
     Returns:
         dict with keys:
-            best_pair_indices  -- {cat_name: [accepted indices into the
+            best_pair_indices  -- {cat_name: [retained indices into the
                                   original polar_pairs[i] list]}
             best_score         -- best metric value attained
             best_metrics       -- full metrics dict at best configuration
             history            -- DataFrame with one row per evaluation
-                                  attempt: step, cat, pair_idx, kept,
-                                  error, plus all flat metrics.
+                                  attempt: step, cat, pair_idx, n_pca,
+                                  kept (True = pair was retained), error,
+                                  plus all flat metrics.
             best_epo_space     -- epo_space dict at the best configuration
             best_scored_table  -- scored eval_tbl at the best configuration
     """
+
+    if criterion not in {"strict", "non_degrading", "tolerance"}:
+        raise ValueError(
+            f"criterion {criterion!r} not recognised; expected "
+            f"'strict', 'non_degrading', or 'tolerance'."
+        )
 
     if estimation_method == "lda":
         min_pairs = max(2, n_pca_components)
@@ -295,14 +381,20 @@ def stepwise_select_polar_pairs(
         if eval_tbl.empty:
             raise ValueError("No eval points found — every row was neutral on both categories.")
         print(f"  {len(df_val)} sentences embedded; {len(eval_tbl)} eval points.\n")
-        
+
+    # ── embed all polar pairs once and cache ──────────────────────────────
+    print("Embedding all polar pairs once for cache…")
+    pos_cache, neg_cache = _embed_all_polar_pairs(epo_dim, polar_pairs_orig)
+    print(f"  cached {sum(len(r) for r in pos_cache)} pairs.\n")
+
     def _evaluate(selected_idx):
         """Mutate epo_dim.polar_pairs, fit + score with n_pca fallback retry.
 
+        Pairs are pulled from pos_cache / neg_cache (no LM forward passes).
         Tries the user-supplied n_pca_components first; on LinAlgError or
-        ValueError from create_epo_space (singular covariance, samples-vs-
-        classes, etc.), decrements n_pca and retries until success or until
-        n_pca = 1 also fails (in which case the last error is re-raised).
+        ValueError from create_epo_space, decrements n_pca and retries until
+        success or until n_pca = 1 also fails (in which case the last error
+        is re-raised).
 
         Returns (score, full_metrics, flat_metrics, epo_space, scored_table,
                  effective_n_pca).
@@ -312,6 +404,9 @@ def stepwise_select_polar_pairs(
             [polar_pairs_orig[c][i] for i in selected_idx[c]]
             for c in (0, 1)
         ]
+        pos_sel = [pos_cache[c][i] for c in (0, 1) for i in selected_idx[c]]
+        neg_sel = [neg_cache[c][i] for c in (0, 1) for i in selected_idx[c]]
+
         n = n_pca_components
         epo_space = None
         while n >= 1:
@@ -321,6 +416,8 @@ def stepwise_select_polar_pairs(
                     estimation_method=estimation_method,
                     clf_priors=clf_priors,
                     center=center,
+                    precomputed_pos_embeds=pos_sel,
+                    precomputed_neg_embeds=neg_sel,
                 )
                 break
             except (np.linalg.LinAlgError, ValueError) as e:
@@ -332,9 +429,8 @@ def stepwise_select_polar_pairs(
         m      = compute_metrics(scored, polar_cats)
         flat   = _flatten_metrics(m, polar_cats)
         return flat[metric], m, flat, epo_space, scored, n
-    
-    baseline_range  = range(0,min_pairs)
-    selected_idx    = [list(baseline_range), list(baseline_range)]
+
+    selected_idx    = [list(range(n0)), list(range(n1))]
     history         = []
     nan_metric_cols = {
         "accuracy":     float("nan"),
@@ -351,14 +447,14 @@ def stepwise_select_polar_pairs(
         )
 
     try:
-        # ── baseline: first min_pairs pairs per cat ───────────────────────────────
-        print(f"baseline: {polar_cats[0]}{min_pairs} + {polar_cats[1]}{min_pairs}")
+        # ── baseline: full set (kitchen sink) ─────────────────────────────
+        print(f"baseline: {polar_cats[0]}={n0} + {polar_cats[1]}={n1} (full set)")
         try:
             base_score, base_m, base_flat, best_space, best_scored, base_n = \
                 _evaluate(selected_idx)
         except (np.linalg.LinAlgError, ValueError) as e:
             raise ValueError(
-                f"Baseline ({min_pairs} pairs per cat) configuration failed even at "
+                f"Baseline (full {n0}+{n1} pairs) configuration failed even at "
                 f"n_pca_components=1: {e}. "
                 f"Try estimation_method='lda' or supply more polar_pairs."
             )
@@ -377,46 +473,51 @@ def stepwise_select_polar_pairs(
             **base_flat,
         })
 
-        # ── alternating forward selection ─────────────────────────────────
-        for cat_idx, pair_idx in _alternating_pair_indices(n0, n1, min_pairs):
+        # ── alternating backward elimination ──────────────────────────────
+        for cat_idx, pair_idx in _alternating_pair_indices_desc(n0, n1, selected_idx, min_pairs):
             cat_name = polar_cats[cat_idx]
-            label    = f"add {cat_name}[{pair_idx}]"
+            label    = f"drop {cat_name}[{pair_idx}]"
             print(f"\n{label}")
 
+            if pair_idx not in selected_idx[cat_idx]:
+                # Already dropped earlier in the search — should not happen
+                # with the current generator, but guard anyway.
+                continue
+
             trial = [list(s) for s in selected_idx]
-            trial[cat_idx].append(pair_idx)
+            trial[cat_idx].remove(pair_idx)
 
             try:
                 score, m, flat, space, scored, eff_n = _evaluate(trial)
             except (np.linalg.LinAlgError, ValueError) as e:
-                print(f"  error: {e}  → discarded")
+                print(f"  error: {e}  → retained")
                 history.append({
                     "step":     label,
                     "cat":      cat_name,
                     "pair_idx": pair_idx,
                     "n_pca":    None,
-                    "kept":     False,
+                    "kept":     True,
                     "error":    str(e),
                     **nan_metric_cols,
                 })
                 continue
 
-            improved = pd.notna(score) and score > best_score
-            if improved:
+            accept = _accept_drop(score, best_score, criterion, tolerance)
+            if accept:
                 selected_idx = trial
                 best_score   = score
                 best_metrics = m
                 best_space   = space
                 best_scored  = scored
-                print(f"  effective n_pca={eff_n}  {metric}={score:.3f}  → kept (improved)")
+                print(f"  effective n_pca={eff_n}  {metric}={score:.3f}  → dropped")
             else:
-                print(f"  effective n_pca={eff_n}  {metric}={score:.3f}  → discarded (no improvement)")
+                print(f"  effective n_pca={eff_n}  {metric}={score:.3f}  → retained")
             history.append({
                 "step":     label,
                 "cat":      cat_name,
                 "pair_idx": pair_idx,
                 "n_pca":    eff_n,
-                "kept":     improved,
+                "kept":     (not accept),
                 "error":    None,
                 **flat,
             })
