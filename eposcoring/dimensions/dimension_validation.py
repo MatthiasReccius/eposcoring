@@ -228,25 +228,6 @@ def _embed_all_polar_pairs(epo_dim, polar_pairs_orig):
     return pos_cache, neg_cache
 
 
-def _alternating_pair_indices_desc(n0: int, n1: int, selected_idx: [list, list], min_pairs: int):
-    """Yield (cat_idx, pair_idx) for backward elimination.
-
-    Order: cat0[n0-1], cat1[n1-1], cat0[n0-2], cat1[n1-2], …, stopping at
-    min_pairs (indices < min_pairs are protected and never proposed for
-    removal). Continues past whichever cat hits its floor first.
-    """
-    i0, i1 = n0 - 1, n1 - 1
-    m0     = len(selected_idx[0])
-    m1     = len(selected_idx[1])
-    while (m0 >= min_pairs and i0 >= 0) or (m1 >= min_pairs and i1 >= 0):
-        if i0 >= 0:
-            yield 0, i0
-            i0 -= 1
-        if i1 >= 0:
-            yield 1, i1
-            i1 -= 1
-
-
 def _accept_drop(score, best_score, criterion: str, tolerance: float) -> bool:
     """Decide whether to accept dropping a polar pair given the new score.
 
@@ -281,14 +262,15 @@ def stepwise_select_polar_pairs(
     criterion: str = "strict",
     tolerance: float = 0.005,
 ) -> dict:
-    """Greedy backward elimination over polar_pairs.
+    """Greedy best-first backward elimination over polar_pairs.
 
-    Starts from the full polar_pairs ('kitchen-sink' baseline) and proposes
-    dropping one pair at a time, alternating between the two polar_cats
-    starting from the **last** index per cat:
-        cat0[n0-1], cat1[n1-1], cat0[n0-2], cat1[n1-2], …
-    Indices below `min_pairs = max(2, k)` for LDA / `max(2, 2k)` for QDA are
-    protected and never proposed for removal.
+    Starts from the full polar_pairs ('kitchen-sink' baseline). On each
+    round, evaluates dropping every still-present pair across both
+    polar_cats and picks the candidate whose removal yields the **highest**
+    metric. The chosen drop is committed iff it satisfies `criterion`
+    (otherwise the search stops). Each cat is held at ≥ `min_pairs` =
+    `max(2, k)` for LDA / `max(2, 2k)` for QDA — pairs below that floor
+    are never proposed for removal.
 
     A candidate drop is accepted according to `criterion`:
         'strict'        — drop only if score > best_score (default).
@@ -473,54 +455,90 @@ def stepwise_select_polar_pairs(
             **base_flat,
         })
 
-        # ── alternating backward elimination ──────────────────────────────
-        for cat_idx, pair_idx in _alternating_pair_indices_desc(n0, n1, selected_idx, min_pairs):
-            cat_name = polar_cats[cat_idx]
-            label    = f"drop {cat_name}[{pair_idx}]"
-            print(f"\n{label}")
+        # ── best-first backward elimination ──────────────────────────────
+        round_num = 0
+        while True:
+            round_num += 1
 
-            if pair_idx not in selected_idx[cat_idx]:
-                # Already dropped earlier in the search — should not happen
-                # with the current generator, but guard anyway.
-                continue
+            droppable = []
+            for cat_idx in (0, 1):
+                if len(selected_idx[cat_idx]) <= min_pairs:
+                    continue
+                for pair_idx in selected_idx[cat_idx]:
+                    droppable.append((cat_idx, pair_idx))
 
-            trial = [list(s) for s in selected_idx]
-            trial[cat_idx].remove(pair_idx)
+            if not droppable:
+                print("\nAll cats at min_pairs floor; nothing left to drop.")
+                break
 
-            try:
-                score, m, flat, space, scored, eff_n = _evaluate(trial)
-            except (np.linalg.LinAlgError, ValueError) as e:
-                print(f"  error: {e}  → retained")
+            print(f"\n--- round {round_num}: evaluating {len(droppable)} candidate drops ---")
+
+            round_results = []  # (cat_idx, pair_idx, score, m, flat, space, scored, eff_n, error)
+            for cat_idx, pair_idx in droppable:
+                trial = [list(s) for s in selected_idx]
+                trial[cat_idx].remove(pair_idx)
+                try:
+                    score, m, flat, space, scored, eff_n = _evaluate(trial)
+                except (np.linalg.LinAlgError, ValueError) as e:
+                    print(f"  drop {polar_cats[cat_idx]}[{pair_idx}]  error: {e}")
+                    round_results.append(
+                        (cat_idx, pair_idx, float("nan"), None, None, None, None, None, str(e))
+                    )
+                    continue
+                print(f"  drop {polar_cats[cat_idx]}[{pair_idx}]  "
+                      f"{metric}={score:.3f}  (n_pca={eff_n})")
+                round_results.append(
+                    (cat_idx, pair_idx, score, m, flat, space, scored, eff_n, None)
+                )
+
+            valid = [r for r in round_results if not pd.isna(r[2])]
+            if not valid:
+                print("  every candidate drop errored; stopping.")
+                for cat_idx, pair_idx, _, _, _, _, _, _, err in round_results:
+                    history.append({
+                        "step":     f"round{round_num} drop {polar_cats[cat_idx]}[{pair_idx}]",
+                        "cat":      polar_cats[cat_idx],
+                        "pair_idx": pair_idx,
+                        "round":    round_num,
+                        "n_pca":    None,
+                        "kept":     True,
+                        "error":    err,
+                        **nan_metric_cols,
+                    })
+                break
+
+            best = max(valid, key=lambda r: r[2])
+            best_cat, best_pair, best_drop_score = best[0], best[1], best[2]
+            accept = _accept_drop(best_drop_score, best_score, criterion, tolerance)
+
+            for cat_idx, pair_idx, score, m, flat, space, scored, eff_n, err in round_results:
+                chosen      = (cat_idx == best_cat and pair_idx == best_pair)
+                was_dropped = chosen and accept
                 history.append({
-                    "step":     label,
-                    "cat":      cat_name,
+                    "step":     f"round{round_num} drop {polar_cats[cat_idx]}[{pair_idx}]",
+                    "cat":      polar_cats[cat_idx],
                     "pair_idx": pair_idx,
-                    "n_pca":    None,
-                    "kept":     True,
-                    "error":    str(e),
-                    **nan_metric_cols,
+                    "round":    round_num,
+                    "n_pca":    eff_n,
+                    "kept":     (not was_dropped),
+                    "error":    err,
+                    **(flat if flat is not None else nan_metric_cols),
                 })
-                continue
 
-            accept = _accept_drop(score, best_score, criterion, tolerance)
-            if accept:
-                selected_idx = trial
-                best_score   = score
-                best_metrics = m
-                best_space   = space
-                best_scored  = scored
-                print(f"  effective n_pca={eff_n}  {metric}={score:.3f}  → dropped")
-            else:
-                print(f"  effective n_pca={eff_n}  {metric}={score:.3f}  → retained")
-            history.append({
-                "step":     label,
-                "cat":      cat_name,
-                "pair_idx": pair_idx,
-                "n_pca":    eff_n,
-                "kept":     (not accept),
-                "error":    None,
-                **flat,
-            })
+            if not accept:
+                print(f"  best candidate {polar_cats[best_cat]}[{best_pair}] "
+                      f"{metric}={best_drop_score:.3f} does not satisfy "
+                      f"'{criterion}' vs best_score={best_score:.3f}; stopping.")
+                break
+
+            selected_idx = [list(s) for s in selected_idx]
+            selected_idx[best_cat].remove(best_pair)
+            best_score   = best_drop_score
+            best_metrics = best[3]
+            best_space   = best[5]
+            best_scored  = best[6]
+            print(f"  → dropped {polar_cats[best_cat]}[{best_pair}]  "
+                  f"{metric}={best_drop_score:.3f}  (best so far)")
 
     finally:
         epo_dim.polar_pairs = polar_pairs_orig
