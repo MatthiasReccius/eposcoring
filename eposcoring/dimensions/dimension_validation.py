@@ -61,36 +61,42 @@ def optimize_n_pca_components(
     center: bool = True,
     criterion: str = "strict",
     tolerance: float = 0.005,
+    enable_feature_selection: bool = True,
 ) -> dict:
-    """Sweep n_pca_components, running stepwise polar-pair selection at each n.
+    """Sweep n_pca_components, optionally running stepwise polar-pair selection.
 
-    For each candidate n, calls stepwise_select_polar_pairs at that n and
-    records the best polar-pair combination found together with its metrics.
-    The optimal n is then chosen by `metric` across the per-n stepwise
-    winners. The pairs accepted at each n are documented in
-    metrics_by_n[n_pairs_<cat>] and in all_pair_indices.
+    For each candidate n, either calls stepwise_select_polar_pairs (when
+    enable_feature_selection=True) or fits the full model directly on all
+    polar pairs (when enable_feature_selection=False). The optimal n is chosen
+    by `metric` across the per-n results.
 
     Args:
-        epo_dim:            EPODimension instance.
-        csv_path:           Path to validation CSV (same format as eval_oos_local).
-        candidates:         List of integer n_pca_components values to try.
-                            Defaults to [5, 10, 15, 20, 25, 30].
-        estimation_method:  'lda' or 'qda'. Forwarded to create_epo_space.
-        metric:             Scalar metric to maximise. Must be a column in the
-                            returned metrics_by_n DataFrame:
-                                'accuracy'             — overall balanced accuracy
-                                'accuracy_pos'         — pos-branch balanced accuracy
-                                'accuracy_neg'         — neg-branch balanced accuracy
-                                '<cat>_precision'      — per-category precision
-                                '<cat>_recall'         — per-category recall
-        clf_priors:         Forwarded to create_epo_space.
-        center:             Forwarded to create_epo_space.
-        criterion:          Drop-acceptance rule for the backward elimination
-                            performed by stepwise_select_polar_pairs:
-                                'strict'        — drop only if score > best (default)
-                                'non_degrading' — drop if   score >= best
-                                'tolerance'     — drop if   score >= best - tolerance
-        tolerance:          Slack used when criterion == 'tolerance'.
+        epo_dim:                  EPODimension instance.
+        csv_path:                 Path to validation CSV (same format as eval_oos_local).
+        candidates:               List of integer n_pca_components values to try.
+                                  Defaults to [5, 10, 15, 20, 25, 30].
+        estimation_method:        'lda' or 'qda'. Forwarded to create_epo_space.
+        metric:                   Scalar metric to maximise. Must be a column in the
+                                  returned metrics_by_n DataFrame:
+                                      'accuracy'             — overall balanced accuracy
+                                      'accuracy_pos'         — pos-branch balanced accuracy
+                                      'accuracy_neg'         — neg-branch balanced accuracy
+                                      '<cat>_precision'      — per-category precision
+                                      '<cat>_recall'         — per-category recall
+        clf_priors:               Forwarded to create_epo_space.
+        center:                   Forwarded to create_epo_space.
+        criterion:                Drop-acceptance rule for the backward elimination
+                                  performed by stepwise_select_polar_pairs:
+                                      'strict'        — drop only if score > best (default)
+                                      'non_degrading' — drop if   score >= best
+                                      'tolerance'     — drop if   score >= best - tolerance
+                                  Ignored when enable_feature_selection=False.
+        tolerance:                Slack used when criterion == 'tolerance'.
+                                  Ignored when enable_feature_selection=False.
+        enable_feature_selection: If True (default), run stepwise backward
+                                  elimination at each candidate n. If False,
+                                  fit only the full model (all polar pairs) at
+                                  each n, skipping pair selection entirely.
 
     Returns:
         dict with keys:
@@ -102,7 +108,8 @@ def optimize_n_pca_components(
                                n_pairs_<cat> documenting how many pairs were
                                accepted per category at that n
             all_pair_indices   {n: {cat: [accepted indices]}}
-            all_histories      {n: stepwise history DataFrame}
+            all_histories      {n: stepwise history DataFrame} (empty DataFrames
+                               when enable_feature_selection=False)
             all_epo_spaces     {n: best_epo_space at that n}
             all_scored_tables  {n: best_scored_table at that n}
     """
@@ -132,35 +139,69 @@ def optimize_n_pca_components(
         raise ValueError("No eval points found — every row was neutral on both categories.")
     print(f"  {len(df_val)} sentences embedded; {len(eval_tbl)} eval points.\n")
 
+    full_pair_indices = {
+        polar_cats[c]: list(range(len(epo_dim.polar_pairs[c]))) for c in (0, 1)
+    }
+
     for n in candidates:
         print(f"\n=== n_pca_components = {n} ===")
-        try:
-            res = stepwise_select_polar_pairs(
-                epo_dim=epo_dim,
-                csv_path=csv_path,
-                n_pca_components=n,
-                estimation_method=estimation_method,
-                metric=metric,
-                clf_priors=clf_priors,
-                center=center,
-                sent_embs=sent_embs,
-                eval_tbl=eval_tbl,
-                criterion=criterion,
-                tolerance=tolerance,
-            )
-        except (np.linalg.LinAlgError, ValueError) as e:
-            print(f"  skipped: {e}\n")
-            continue
 
-        flat = _flatten_metrics(res["best_metrics"], polar_cats)
-        flat[f"n_pairs_{polar_cats[0]}"] = len(res["best_pair_indices"][polar_cats[0]])
-        flat[f"n_pairs_{polar_cats[1]}"] = len(res["best_pair_indices"][polar_cats[1]])
-        rows[n]              = flat
-        all_pair_indices[n]  = res["best_pair_indices"]
-        all_best_metrics[n]  = res["best_metrics"]
-        all_histories[n]     = res["history"]
-        all_epo_spaces[n]    = res["best_epo_space"]
-        all_scored_tables[n] = res["best_scored_table"]
+        if enable_feature_selection:
+            try:
+                res = stepwise_select_polar_pairs(
+                    epo_dim=epo_dim,
+                    csv_path=csv_path,
+                    n_pca_components=n,
+                    estimation_method=estimation_method,
+                    metric=metric,
+                    clf_priors=clf_priors,
+                    center=center,
+                    sent_embs=sent_embs,
+                    eval_tbl=eval_tbl,
+                    criterion=criterion,
+                    tolerance=tolerance,
+                )
+            except (np.linalg.LinAlgError, ValueError) as e:
+                print(f"  skipped: {e}\n")
+                continue
+
+            flat = _flatten_metrics(res["best_metrics"], polar_cats)
+            flat[f"n_pairs_{polar_cats[0]}"] = len(res["best_pair_indices"][polar_cats[0]])
+            flat[f"n_pairs_{polar_cats[1]}"] = len(res["best_pair_indices"][polar_cats[1]])
+            rows[n]              = flat
+            all_pair_indices[n]  = res["best_pair_indices"]
+            all_best_metrics[n]  = res["best_metrics"]
+            all_histories[n]     = res["history"]
+            all_epo_spaces[n]    = res["best_epo_space"]
+            all_scored_tables[n] = res["best_scored_table"]
+
+        else:
+            try:
+                epo_space = epo_dim.create_epo_space(
+                    n_pca_components=n,
+                    estimation_method=estimation_method,
+                    clf_priors=clf_priors,
+                    center=center,
+                )
+            except (np.linalg.LinAlgError, ValueError) as e:
+                print(f"  skipped: {e}\n")
+                continue
+
+            scored  = _score_with_space(eval_tbl, sent_embs, epo_space)
+            metrics = compute_metrics(scored, polar_cats)
+            flat    = _flatten_metrics(metrics, polar_cats)
+            flat[f"n_pairs_{polar_cats[0]}"] = len(epo_dim.polar_pairs[0])
+            flat[f"n_pairs_{polar_cats[1]}"] = len(epo_dim.polar_pairs[1])
+            print(f"  {metric}={flat[metric]:.3f}  "
+                  f"acc={metrics['accuracy']:.3f}  "
+                  f"acc_pos={metrics['accuracy_pos']:.3f}  "
+                  f"acc_neg={metrics['accuracy_neg']:.3f}")
+            rows[n]              = flat
+            all_pair_indices[n]  = full_pair_indices
+            all_best_metrics[n]  = metrics
+            all_histories[n]     = pd.DataFrame()
+            all_epo_spaces[n]    = epo_space
+            all_scored_tables[n] = scored
 
     if not rows:
         raise ValueError("All candidates were skipped — check candidates / data.")
@@ -953,3 +994,98 @@ def plot_optimization_results(opt_result: dict) -> None:
         spine.set_visible(False)
     plt.tight_layout()
     plt.show()
+
+
+def plot_eigenvalue_spectrum(
+    epo_dim,
+    center: bool = True,
+    precomputed_pos_embeds: list = None,
+    precomputed_neg_embeds: list = None,
+) -> dict:
+    """Tabulate and plot the full eigenvalue spectrum of the differential PCA.
+
+    Fits PCA on ALL components (no truncation) of the polar-pair differential
+    matrix so the complete scree can be shown and n_pca_components chosen
+    visually.
+
+    Args:
+        epo_dim:                EPODimension instance with polar_cats and
+                                polar_pairs set.
+        center:                 If True (default), use sklearn PCA (centres the
+                                differential matrix). If False, use TruncatedSVD.
+        precomputed_pos_embeds: Optional flat list of pre-computed positive-pole
+                                embeddings in walk order (cat0 pairs, then cat1).
+                                When supplied with precomputed_neg_embeds, the LM
+                                is not invoked.
+        precomputed_neg_embeds: Counterpart for the negative pole.
+
+    Returns:
+        dict with keys:
+            table  — DataFrame with columns PC (1-indexed), eigenvalue,
+                     explained_variance_ratio, cumulative_explained_variance_ratio
+            fig    — matplotlib Figure (scree bar chart + cumulative line)
+    """
+    import pandas as pd
+    from sklearn.decomposition import PCA, TruncatedSVD
+
+    use_cache = (
+        precomputed_pos_embeds is not None
+        and precomputed_neg_embeds is not None
+    )
+
+    if use_cache:
+        pos_flat = [np.asarray(e).flatten() for e in precomputed_pos_embeds]
+        neg_flat = [np.asarray(e).flatten() for e in precomputed_neg_embeds]
+    else:
+        pos_cache, neg_cache = _embed_all_polar_pairs(epo_dim, epo_dim.polar_pairs)
+        pos_flat = [e for row in pos_cache for e in row]
+        neg_flat = [e for row in neg_cache for e in row]
+
+    P = np.array(pos_flat)
+    N = np.array(neg_flat)
+    X_diff = P - N
+
+    n_max = min(X_diff.shape)   # max feasible components
+    _pca = PCA(n_components=n_max) if center else TruncatedSVD(n_components=n_max)
+    _pca.fit(X_diff)
+
+    ev_ratio    = _pca.explained_variance_ratio_
+    eigenvalues = _pca.explained_variance_
+
+    table = pd.DataFrame({
+        "PC":                                np.arange(1, len(ev_ratio) + 1),
+        "eigenvalue":                        eigenvalues,
+        "explained_variance_ratio":          ev_ratio,
+        "cumulative_explained_variance_ratio": np.cumsum(ev_ratio),
+    })
+
+    fig, ax1 = plt.subplots(figsize=(10, 4))
+    ax2 = ax1.twinx()
+
+    pcs = table["PC"].values
+    ax1.bar(pcs, ev_ratio, color="steelblue", alpha=0.75, label="explained var (per PC)")
+    ax2.plot(pcs, table["cumulative_explained_variance_ratio"].values,
+             color="tomato", marker="o", markersize=3, linewidth=1.4,
+             label="cumulative")
+    ax2.axhline(0.9, color="tomato", linewidth=0.7, linestyle="--", alpha=0.5)
+
+    ax1.set_xlabel("PC")
+    ax1.set_ylabel("explained variance ratio", color="steelblue")
+    ax2.set_ylabel("cumulative", color="tomato")
+    ax1.yaxis.set_major_formatter(plt.FuncFormatter(lambda y, _: f"{y:.0%}"))
+    ax2.yaxis.set_major_formatter(plt.FuncFormatter(lambda y, _: f"{y:.0%}"))
+    ax2.set_ylim(0, 1.05)
+
+    lines1, labels1 = ax1.get_legend_handles_labels()
+    lines2, labels2 = ax2.get_legend_handles_labels()
+    ax1.legend(lines1 + lines2, labels1 + labels2, fontsize=8, framealpha=0.5)
+
+    for spine in ax1.spines.values():
+        spine.set_visible(False)
+    for spine in ax2.spines.values():
+        spine.set_visible(False)
+
+    plt.tight_layout()
+    plt.show()
+
+    return {"table": table, "fig": fig}
