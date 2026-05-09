@@ -3,7 +3,6 @@ library(tidyverse)
 library(here)
 library(yardstick)
 library(twinning)
-# library(rsample)
 
 data_dir <- here("eposcoring/data")
 code_dir <- here("eposcoring/src")
@@ -13,6 +12,11 @@ df_labels_truth <- read_csv(
   paste0(data_dir, "/out_val/260504_label_data_out_validation.csv"),
   col_types = "icfff")
 
+df_labels_Substance_Tone <- df_labels_truth %>%
+  select(-Agency)
+
+write_csv(df_labels_Substance_Tone, 
+          paste0(data_dir, "/out_val/260505_label_data_out_validation_Substance_Tone.csv"))
 
 epo_Substance <- read_csv(paste0(data_dir, 
   "/out_val/260504_label_data_out_validation_qda_Substance.csv"),

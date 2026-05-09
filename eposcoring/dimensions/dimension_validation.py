@@ -15,6 +15,7 @@ Validation sentences are embedded once before the sweep; only the PCA
 truncation and classifier refit vary across iterations.
 """
 
+from itertools import combinations
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -34,14 +35,19 @@ def _score_with_space(eval_tbl: pd.DataFrame, sent_embs: np.ndarray, epo_space: 
     X_pca_all = sent_embs @ pca_comps.T
 
     out = eval_tbl.copy()
-    pred_cats = []
+    pred_cats  = []
+    pred_probs = []
     for branch, idx in zip(out["branch"].values, out["row_idx"].values):
         clf          = epo_space[branch]["classifier"]
         class_labels = epo_space[branch]["class_labels"]
+        y_probs      = clf.predict_proba(X_pca_all[idx:idx + 1])[0]
         y_pred       = int(clf.predict(X_pca_all[idx:idx + 1])[0])
         pred_cats.append(class_labels[y_pred])
-    out["pred_cat"] = pred_cats
-    out["correct"]  = out["pred_cat"] == out["true_cat"]
+        pred_probs.append({class_labels[i]: float(p) for i, p in enumerate(y_probs)})
+    for label in pred_probs[0]:
+        out[f"prob_{label.lower()}"] = [d[label] for d in pred_probs]
+    out["pred_cat"]  = pred_cats
+    out["correct"]   = out["pred_cat"] == out["true_cat"]
     return out
 
 
@@ -266,11 +272,29 @@ def stepwise_select_polar_pairs(
 
     Starts from the full polar_pairs ('kitchen-sink' baseline). On each
     round, evaluates dropping every still-present pair across both
-    polar_cats and picks the candidate whose removal yields the **highest**
+    polar_cats and p_icks the candidate whose removal yields the **highest**
     metric. The chosen drop is committed iff it satisfies `criterion`
     (otherwise the search stops). Each cat is held at ≥ `min_pairs` =
     `max(2, k)` for LDA / `max(2, 2k)` for QDA — pairs below that floor
     are never proposed for removal.
+
+    Tie-breaking via 2-tuple escalation:
+      If multiple single-drop candidates share the round's top score, do
+      not commit any single drop. Instead record the tying score as
+      `current_highscore`, print the tied identifiers, and evaluate every
+      2-element combination of the tying singles (only the tied pairs —
+      not the full droppable set):
+        - If the best 2-tuple drop > current_highscore, commit that
+          2-drop and continue.
+        - Otherwise the tying singles are equivalent under single-drop
+          scoring, but their 2-tuple co-drop scores differ: drop the
+          tying single whose mean 2-tuple co-drop score is highest (i.e.
+          the pair whose removal is, on average, least costly to
+          combinatorial gains), then continue with the regular
+          best-first algorithm.
+      Combinations that would push a cat below `min_pairs` are skipped.
+      Tie escalation is only entered when the tying single score itself
+      already satisfies `criterion` vs `best_score`.
 
     A candidate drop is accepted according to `criterion`:
         'strict'        — drop only if score > best_score (default).
@@ -442,6 +466,13 @@ def stepwise_select_polar_pairs(
             )
         best_score   = base_score
         best_metrics = base_m
+        global_best  = {
+            "score":        base_score,
+            "selected_idx": [list(s) for s in selected_idx],
+            "space":        best_space,
+            "scored":       best_scored,
+            "metrics":      base_m,
+        }
         print(f"  effective n_pca={base_n}  {metric}={base_score:.3f}  "
               f"acc={base_m['accuracy']:.3f}  "
               f"acc_pos={base_m['accuracy_pos']:.3f}  acc_neg={base_m['accuracy_neg']:.3f}")
@@ -455,108 +486,452 @@ def stepwise_select_polar_pairs(
             **base_flat,
         })
 
-        # ── best-first backward elimination ──────────────────────────────
-        round_num = 0
+        # ── best-first backward elimination with tie escalation ───────────
+        TIE_EPS = 1e-12
+
+        def _respect_min(sel, drop_set):
+            counts = [0, 0]
+            for c_i, _ in drop_set:
+                counts[c_i] += 1
+            return all(len(sel[c]) - counts[c] >= min_pairs for c in (0, 1))
+
+        def _try_drop_set(sel, drop_set):
+            """Return _evaluate(...) tuple, or ('error', msg), or None if floor violated."""
+            if not _respect_min(sel, drop_set):
+                return None
+            trial = [list(s) for s in sel]
+            for c_i, p_i in drop_set:
+                trial[c_i].remove(p_i)
+            try:
+                return _evaluate(trial)
+            except (np.linalg.LinAlgError, ValueError) as e:
+                return ("error", str(e))
+
+        def _format_set(drop_set):
+            """Format [(cat_idx, pair_idx), ...] as 'Substance[4], Tone[11]'."""
+            return ", ".join(f"{polar_cats[c]}[{p}]" for c, p in drop_set)
+
+        round_index = 0
         while True:
-            round_num += 1
+            round_index += 1
 
-            droppable = []
-            for cat_idx in (0, 1):
-                if len(selected_idx[cat_idx]) <= min_pairs:
-                    continue
-                for pair_idx in selected_idx[cat_idx]:
-                    droppable.append((cat_idx, pair_idx))
-
+            droppable = [(c, p) for c in (0, 1) if len(selected_idx[c]) > min_pairs
+                         for p in selected_idx[c]]
             if not droppable:
                 print("\nAll cats at min_pairs floor; nothing left to drop.")
                 break
 
-            print(f"\n--- round {round_num}: evaluating {len(droppable)} candidate drops ---")
+            print(f"\n--- round {round_index}: evaluating {len(droppable)} candidate single drops ---")
 
-            round_results = []  # (cat_idx, pair_idx, score, m, flat, space, scored, eff_n, error)
-            for cat_idx, pair_idx in droppable:
-                trial = [list(s) for s in selected_idx]
-                trial[cat_idx].remove(pair_idx)
-                try:
-                    score, m, flat, space, scored, eff_n = _evaluate(trial)
-                except (np.linalg.LinAlgError, ValueError) as e:
-                    print(f"  drop {polar_cats[cat_idx]}[{pair_idx}]  error: {e}")
-                    round_results.append(
-                        (cat_idx, pair_idx, float("nan"), None, None, None, None, None, str(e))
-                    )
+            single_results = []  # (cat_idx, pair_idx, score, m, flat, space, scored, eff_n, error)
+            for c_i, p_i in droppable:
+                res = _try_drop_set(selected_idx, [(c_i, p_i)])
+                if res is None:
                     continue
-                print(f"  drop {polar_cats[cat_idx]}[{pair_idx}]  "
-                      f"{metric}={score:.3f}  (n_pca={eff_n})")
-                round_results.append(
-                    (cat_idx, pair_idx, score, m, flat, space, scored, eff_n, None)
-                )
+                if isinstance(res, tuple) and len(res) == 2 and res[0] == "error":
+                    print(f"  drop {polar_cats[c_i]}[{p_i}]  error: {res[1]}")
+                    single_results.append((c_i, p_i, float("nan"), None, None, None, None, None, res[1]))
+                    continue
+                score, m, flat, space, scored, eff_n = res
+                print(f"  drop {polar_cats[c_i]}[{p_i}]  {metric}={score:.3f}  (n_pca={eff_n})")
+                single_results.append((c_i, p_i, score, m, flat, space, scored, eff_n, None))
 
-            valid = [r for r in round_results if not pd.isna(r[2])]
-            if not valid:
+            valid_singles = [r for r in single_results if not pd.isna(r[2])]
+            if not valid_singles:
                 print("  every candidate drop errored; stopping.")
-                for cat_idx, pair_idx, _, _, _, _, _, _, err in round_results:
+                for c_i, p_i, _, _, _, _, _, _, err in single_results:
                     history.append({
-                        "step":     f"round{round_num} drop {polar_cats[cat_idx]}[{pair_idx}]",
-                        "cat":      polar_cats[cat_idx],
-                        "pair_idx": pair_idx,
-                        "round":    round_num,
-                        "n_pca":    None,
-                        "kept":     True,
-                        "error":    err,
+                        "step":       f"round{round_index} drop {polar_cats[c_i]}[{p_i}]",
+                        "cat":        polar_cats[c_i],
+                        "pair_idx":   p_i,
+                        "round":      round_index,
+                        "tuple_size": 1,
+                        "drop_set":   None,
+                        "n_pca":      None,
+                        "kept":       True,
+                        "error":      err,
                         **nan_metric_cols,
                     })
                 break
 
-            best = max(valid, key=lambda r: r[2])
-            best_cat, best_pair, best_drop_score = best[0], best[1], best[2]
-            accept = _accept_drop(best_drop_score, best_score, criterion, tolerance)
+            top_score = max(r[2] for r in valid_singles)
+            _top_rec  = max(valid_singles, key=lambda r: r[2])
+            if _top_rec[2] > global_best["score"]:
+                _trial_sel = [list(s) for s in selected_idx]
+                _trial_sel[_top_rec[0]].remove(_top_rec[1])
+                global_best = {
+                    "score":        _top_rec[2],
+                    "selected_idx": _trial_sel,
+                    "space":        _top_rec[5],
+                    "scored":       _top_rec[6],
+                    "metrics":      _top_rec[3],
+                }
+            tying     = [r for r in valid_singles if abs(r[2] - top_score) <= TIE_EPS]
 
-            for cat_idx, pair_idx, score, m, flat, space, scored, eff_n, err in round_results:
-                chosen      = (cat_idx == best_cat and pair_idx == best_pair)
-                was_dropped = chosen and accept
+            accept_top = _accept_drop(top_score, best_score, criterion, tolerance)
+
+            multi_results = []   # (k, drop_set, score, m, flat, space, scored, eff_n, error)
+            chosen_multi  = None # (drop_set, score, m, flat, space, scored, eff_n)
+            chosen_single = None # (c_i, p_i) when committing a single drop
+            stop_after_log = False
+
+            if not accept_top:
+                print(f"  best single {metric}={top_score:.3f} does not satisfy "
+                      f"'{criterion}' vs best_score={best_score:.3f}; stopping.")
+                stop_after_log = True
+
+            elif len(tying) == 1:
+                w = tying[0]
+                chosen_single = (w[0], w[1])
+                c_i, p_i = chosen_single
+                selected_idx = [list(s) for s in selected_idx]
+                selected_idx[c_i].remove(p_i)
+                best_score   = w[2]
+                best_metrics = w[3]
+                best_space   = w[5]
+                best_scored  = w[6]
+                print(f"  → dropped {polar_cats[c_i]}[{p_i}]  "
+                      f"{metric}={best_score:.3f}  (best so far)")
+
+            else:
+                current_highscore  = top_score
+                tied_pair_ids      = [(rec[0], rec[1]) for rec in tying]
+                tied_pairs_label   = _format_set(tied_pair_ids)
+                n_two_tuple_combos = len(tied_pair_ids) * (len(tied_pair_ids) - 1) // 2
+                print(f"  tie at {metric}={top_score:.3f} among {len(tied_pair_ids)} singles: "
+                      f"{tied_pairs_label}")
+                print(f"  current_highscore={current_highscore:.3f}; exploring 2-tuples "
+                      f"from tied set ({n_two_tuple_combos} combinations)…")
+
+                # Single-pass max tracking — no second list / no second filter.
+                # Schema: (drop_set, score, m, flat, space, scored, eff_n)
+                best_two_tuple = None
+                for two_tuple in combinations(tied_pair_ids, 2):
+                    drop_set       = list(two_tuple)
+                    drop_set_label = _format_set(drop_set)
+                    res = _try_drop_set(selected_idx, drop_set)
+                    if res is None:
+                        continue
+                    if isinstance(res, tuple) and len(res) == 2 and res[0] == "error":
+                        print(f"    drop2 ({drop_set_label})  error: {res[1]}")
+                        multi_results.append((2, drop_set, float("nan"), None, None, None, None, None, res[1]))
+                        continue
+                    score, m, flat, space, scored, eff_n = res
+                    print(f"    drop2 ({drop_set_label})  {metric}={score:.3f}")
+                    multi_results.append((2, drop_set, score, m, flat, space, scored, eff_n, None))
+                    if best_two_tuple is None or score > best_two_tuple[1]:
+                        best_two_tuple = (drop_set, score, m, flat, space, scored, eff_n)
+
+                if best_two_tuple is not None and best_two_tuple[1] > current_highscore:
+                    chosen_multi = best_two_tuple
+
+                if chosen_multi is not None:
+                    drop_set     = chosen_multi[0]
+                    sel_new      = [list(s) for s in selected_idx]
+                    for c_i, p_i in drop_set:
+                        sel_new[c_i].remove(p_i)
+                    selected_idx = sel_new
+                    best_score   = chosen_multi[1]
+                    best_metrics = chosen_multi[2]
+                    best_space   = chosen_multi[4]
+                    best_scored  = chosen_multi[5]
+                    if chosen_multi[1] > global_best["score"]:
+                        global_best = {
+                            "score":        chosen_multi[1],
+                            "selected_idx": sel_new,
+                            "space":        chosen_multi[4],
+                            "scored":       chosen_multi[5],
+                            "metrics":      chosen_multi[2],
+                        }
+                    print(f"  → dropped 2-tuple ({_format_set(drop_set)})  "
+                          f"{metric}={best_score:.3f}  "
+                          f"(beats current_highscore={current_highscore:.3f})")
+                else:
+                    # No 2-tuple strictly beat current_highscore. Within the tied set,
+                    # singles look equivalent under single-drop scoring, but their
+                    # 2-tuple co-drop scores differ — drop the single whose mean
+                    # co-drop score is highest (i.e. the pair whose removal is, on
+                    # average, least costly to combinatorial gains).
+                    two_tuple_scores_per_pair = {p_id: [] for p_id in tied_pair_ids}
+                    for _, two_tuple_drop_set, two_tuple_score, *_ in multi_results:
+                        if pd.isna(two_tuple_score):
+                            continue
+                        for p_id in two_tuple_drop_set:
+                            if p_id in two_tuple_scores_per_pair:
+                                two_tuple_scores_per_pair[p_id].append(two_tuple_score)
+
+                    avg_two_tuple_score_per_pair = {
+                        p_id: (sum(scs) / len(scs) if scs else current_highscore)
+                        for p_id, scs in two_tuple_scores_per_pair.items()
+                    }
+
+                    print("  per-pair mean 2-tuple score (over 2-tuples drawn from tied set):")
+                    for p_id in tied_pair_ids:
+                        print(f"    {polar_cats[p_id[0]]}[{p_id[1]}]  "
+                              f"avg={avg_two_tuple_score_per_pair[p_id]:.4f}  "
+                              f"(n={len(two_tuple_scores_per_pair[p_id])})")
+
+                    chosen_single   = max(tied_pair_ids,
+                                          key=lambda p_id: avg_two_tuple_score_per_pair[p_id])
+                    fallback_record = next(rec for rec in tying if (rec[0], rec[1]) == chosen_single)
+                    c_i, p_i          = chosen_single
+                    sel_new         = [list(s) for s in selected_idx]
+                    sel_new[c_i].remove(p_i)
+                    selected_idx    = sel_new
+                    best_score      = current_highscore
+                    best_metrics    = fallback_record[3]
+                    best_space      = fallback_record[5]
+                    best_scored     = fallback_record[6]
+                    print(f"  → no 2-tuple beat current_highscore={current_highscore:.3f}; "
+                          f"dropping {polar_cats[c_i]}[{p_i}] "
+                          f"(highest mean 2-tuple score="
+                          f"{avg_two_tuple_score_per_pair[chosen_single]:.4f})")
+
+            # ── log all evaluations from this round ──────────────────────
+            for c_i, p_i, score, m, flat, space, scored, eff_n, err in single_results:
+                committed = (chosen_single is not None and (c_i, p_i) == chosen_single)
                 history.append({
-                    "step":     f"round{round_num} drop {polar_cats[cat_idx]}[{pair_idx}]",
-                    "cat":      polar_cats[cat_idx],
-                    "pair_idx": pair_idx,
-                    "round":    round_num,
-                    "n_pca":    eff_n,
-                    "kept":     (not was_dropped),
-                    "error":    err,
+                    "step":       f"round{round_index} drop {polar_cats[c_i]}[{p_i}]",
+                    "cat":        polar_cats[c_i],
+                    "pair_idx":   p_i,
+                    "round":      round_index,
+                    "tuple_size": 1,
+                    "drop_set":   None,
+                    "n_pca":      eff_n,
+                    "kept":       (not committed),
+                    "error":      err,
+                    **(flat if flat is not None else nan_metric_cols),
+                })
+            for k, drop_set, score, m, flat, space, scored, eff_n, err in multi_results:
+                committed = (chosen_multi is not None and drop_set == chosen_multi[0])
+                history.append({
+                    "step":       f"round{round_index} drop {k}-tuple {drop_set}",
+                    "cat":        None,
+                    "pair_idx":   None,
+                    "round":      round_index,
+                    "tuple_size": k,
+                    "drop_set":   str(drop_set),
+                    "n_pca":      eff_n,
+                    "kept":       (not committed),
+                    "error":      err,
                     **(flat if flat is not None else nan_metric_cols),
                 })
 
-            if not accept:
-                print(f"  best candidate {polar_cats[best_cat]}[{best_pair}] "
-                      f"{metric}={best_drop_score:.3f} does not satisfy "
-                      f"'{criterion}' vs best_score={best_score:.3f}; stopping.")
+            if stop_after_log:
                 break
-
-            selected_idx = [list(s) for s in selected_idx]
-            selected_idx[best_cat].remove(best_pair)
-            best_score   = best_drop_score
-            best_metrics = best[3]
-            best_space   = best[5]
-            best_scored  = best[6]
-            print(f"  → dropped {polar_cats[best_cat]}[{best_pair}]  "
-                  f"{metric}={best_drop_score:.3f}  (best so far)")
 
     finally:
         epo_dim.polar_pairs = polar_pairs_orig
 
     print(
         f"\nFinal selection: "
-        f"{polar_cats[0]} -> {selected_idx[0]}  "
-        f"{polar_cats[1]} -> {selected_idx[1]}  "
-        f"({metric}={best_score:.3f})"
+        f"{polar_cats[0]} -> {global_best['selected_idx'][0]}  "
+        f"{polar_cats[1]} -> {global_best['selected_idx'][1]}  "
+        f"({metric}={global_best['score']:.3f})"
     )
 
     return {
-        "best_pair_indices": {polar_cats[c]: list(selected_idx[c]) for c in (0, 1)},
-        "best_score":        best_score,
-        "best_metrics":      best_metrics,
+        "best_pair_indices": {polar_cats[c]: list(global_best["selected_idx"][c]) for c in (0, 1)},
+        "best_score":        global_best["score"],
+        "best_metrics":      global_best["metrics"],
         "history":           pd.DataFrame(history),
-        "best_epo_space":    best_space,
-        "best_scored_table": best_scored,
+        "best_epo_space":    global_best["space"],
+        "best_scored_table": global_best["scored"],
+    }
+
+
+def bootstrap_balanced_accuracy(
+    epo_dim,
+    csv_path: str,
+    pair_indices: dict,
+    n_pca_components: int,
+    estimation_method: str = "lda",
+    clf_priors: list = None,
+    center: bool = True,
+    n_runs: int = 100,
+    seed: int = None,
+) -> dict:
+    """Stratified-bootstrap the balanced-accuracy distribution for a fixed model spec.
+
+    Builds the epo_space once from the supplied polar-pair selection, then
+    repeatedly resamples the validation eval table with replacement and
+    rescores. Resampling is **stratified by (branch, true_cat)**: within
+    each stratum, indices are drawn with replacement to that stratum's
+    original size, so per-stratum counts match the original validation
+    set in every bootstrap resample. This is robust to class / branch
+    imbalance in the validation data. The classifier is **not** re-fit
+    per run — only the validation sample varies — so the resulting
+    distribution characterises sampling uncertainty in balanced accuracy
+    for this fixed model.
+
+    Args:
+        epo_dim:           EPODimension instance.
+        csv_path:          Validation CSV path (same format as
+                           optimize_n_pca_components / eval_oos_local).
+        pair_indices:      {polar_cat_name: [indices into the original
+                           epo_dim.polar_pairs[cat]]}. Same shape as
+                           best_pair_indices returned by
+                           optimize_n_pca_components.
+        n_pca_components:  PCA dim used when fitting the epo_space.
+        estimation_method: 'lda' or 'qda'.
+        clf_priors:        Forwarded to create_epo_space.
+        center:            Forwarded to create_epo_space.
+        n_runs:            Number of bootstrap resamples (default 100).
+        seed:              RNG seed for reproducibility (default None,
+                           which yields fresh entropy).
+
+    Returns:
+        dict[int, float] mapping a 0-indexed run number to the balanced
+        accuracy on that bootstrap resample. Use it as
+        ``pd.Series(result).describe()`` or feed to a histogram to
+        recover the distribution.
+    """
+    polar_cats = list(epo_dim.polar_cats)
+    if len(polar_cats) != 2:
+        raise ValueError(
+            f"bootstrap_balanced_accuracy expects exactly 2 polar_cats; "
+            f"got {len(polar_cats)}: {polar_cats}"
+        )
+    if set(pair_indices) != set(polar_cats):
+        raise ValueError(
+            f"pair_indices keys {sorted(pair_indices)} do not match "
+            f"polar_cats {sorted(polar_cats)}."
+        )
+
+    polar_pairs_orig = [list(pp) for pp in epo_dim.polar_pairs]
+
+    # Validate the supplied indices fall within the original pair list.
+    for cat_idx, cat_name in enumerate(polar_cats):
+        n_orig = len(polar_pairs_orig[cat_idx])
+        for i in pair_indices[cat_name]:
+            if not (0 <= i < n_orig):
+                raise ValueError(
+                    f"pair_indices[{cat_name!r}] contains index {i} "
+                    f"out of range [0, {n_orig})."
+                )
+
+    try:
+        # Subset polar_pairs to the supplied selection.
+        epo_dim.polar_pairs = [
+            [polar_pairs_orig[c][i] for i in pair_indices[polar_cats[c]]]
+            for c in (0, 1)
+        ]
+
+        # Fit once on the selected subset.
+        epo_space = epo_dim.create_epo_space(
+            n_pca_components=n_pca_components,
+            estimation_method=estimation_method,
+            clf_priors=clf_priors,
+            center=center,
+        )
+
+        # Embed validation sentences once and build the eval table.
+        df_val    = pd.read_csv(csv_path)
+        sent_embs = _embed_sentences(df_val["sentence"].tolist(), epo_dim)
+        eval_tbl  = _build_eval_table(df_val, polar_cats)
+        if eval_tbl.empty:
+            raise ValueError(
+                "No eval points in validation CSV — every row was neutral "
+                "on both categories."
+            )
+
+        n_eval = len(eval_tbl)
+        rng    = np.random.default_rng(seed)
+
+        # Build (branch, true_cat) strata once, store row indices as int arrays
+        # so rng.choice can sample from them in O(stratum_size) per run.
+        stratum_indices = {}
+        for i, (branch, cat) in enumerate(zip(eval_tbl["branch"].values,
+                                              eval_tbl["true_cat"].values)):
+            stratum_indices.setdefault((branch, cat), []).append(i)
+        stratum_arrays = {k: np.asarray(v, dtype=np.intp) for k, v in stratum_indices.items()}
+
+        print(f"Bootstrapping {n_runs} stratified resamples "
+              f"(seed={seed}, n_eval={n_eval}, method={estimation_method}, "
+              f"n_pca={n_pca_components})…")
+        print(f"  strata (branch, true_cat) → size: "
+              f"{ {k: len(v) for k, v in stratum_arrays.items()} }")
+
+        balanced_accuracy_by_run = {}
+        for run in range(n_runs):
+            sample_idx = np.concatenate([
+                rng.choice(idx_arr, size=len(idx_arr), replace=True)
+                for idx_arr in stratum_arrays.values()
+            ])
+            eval_resample = eval_tbl.iloc[sample_idx].reset_index(drop=True)
+            scored        = _score_with_space(eval_resample, sent_embs, epo_space)
+            metrics       = compute_metrics(scored, polar_cats)
+            balanced_accuracy_by_run[run] = metrics["accuracy"]
+
+        acc_values = np.fromiter(balanced_accuracy_by_run.values(), dtype=float)
+        c_i_low, c_i_high = np.percentile(acc_values, [2.5, 97.5])
+        print(f"  balanced_accuracy: mean={acc_values.mean():.3f}  "
+              f"std={acc_values.std(ddof=1):.3f}  "
+              f"95% CI=[{c_i_low:.3f}, {c_i_high:.3f}]")
+
+        return balanced_accuracy_by_run
+
+    finally:
+        epo_dim.polar_pairs = polar_pairs_orig
+
+
+def eval_test_set(
+    epo_dim,
+    csv_path: str,
+    epo_space: dict,
+) -> dict:
+    """Score a held-out test set against a fixed epo_space.
+
+    No bootstrapping or multiple comparisons — a single out-of-sample result.
+    The epo_space is used as-is (never re-fitted), so the classifier was not
+    exposed to the test data.
+
+    Args:
+        epo_dim:   EPODimension instance (provides polar_cats and the LM for
+                   embedding test sentences).
+        csv_path:  Path to the test CSV (same format as the validation CSV).
+        epo_space: Fitted epo_space dict, e.g. opt_result["all_epo_spaces"][best_n]
+                   or stepwise_result["best_epo_space"].
+
+    Returns:
+        dict with keys:
+            metrics       full compute_metrics output (accuracy, accuracy_pos,
+                          accuracy_neg, per-cat precision/recall)
+            flat_metrics  same metrics flattened to a single-level dict (same
+                          column layout as metrics_by_n rows)
+            scored_table  eval DataFrame with pred_cat, prob_*, correct columns
+    """
+    polar_cats = list(epo_dim.polar_cats)
+    if len(polar_cats) != 2:
+        raise ValueError(
+            f"eval_test_set expects exactly 2 polar_cats; "
+            f"got {len(polar_cats)}: {polar_cats}"
+        )
+
+    df_test   = pd.read_csv(csv_path)
+    sent_embs = _embed_sentences(df_test["sentence"].tolist(), epo_dim)
+    eval_tbl  = _build_eval_table(df_test, polar_cats)
+    if eval_tbl.empty:
+        raise ValueError(
+            "No eval points in test CSV — every row was neutral on both categories."
+        )
+
+    scored  = _score_with_space(eval_tbl, sent_embs, epo_space)
+    metrics = compute_metrics(scored, polar_cats)
+    flat    = _flatten_metrics(metrics, polar_cats)
+
+    print(f"Test-set results ({len(eval_tbl)} eval points):")
+    print(f"  accuracy={metrics['accuracy']:.3f}  "
+          f"accuracy_pos={metrics['accuracy_pos']:.3f}  "
+          f"accuracy_neg={metrics['accuracy_neg']:.3f}")
+    for cat in polar_cats:
+        print(f"  {cat}: precision={metrics[cat]['precision']:.3f}  "
+              f"recall={metrics[cat]['recall']:.3f}")
+
+    return {
+        "metrics":      metrics,
+        "flat_metrics": flat,
+        "scored_table": scored,
     }
 
 

@@ -150,10 +150,12 @@ def eval_oos_local(epo_dim, epo_space, csv_path):
         clf          = epo_space[branch]["classifier"]
         class_labels = epo_space[branch]["class_labels"]
         y_pred       = int(clf.predict(X_pca_all[idx:idx + 1])[0])
+        y_prob       = clf.predict_proba(X_pca_all[idx:idx + 1])
         pred_cats.append(class_labels[y_pred])
 
-    eval_tbl["pred_cat"] = pred_cats
-    eval_tbl["correct"]  = eval_tbl["pred_cat"] == eval_tbl["true_cat"]
+    eval_tbl["pred_prob"] = y_prob
+    eval_tbl["pred_cat"]  = pred_cats
+    eval_tbl["correct"]   = eval_tbl["pred_cat"] == eval_tbl["true_cat"]
 
     metrics = compute_metrics(eval_tbl, polar_cats)
     return {"scores": eval_tbl, "metrics": metrics}

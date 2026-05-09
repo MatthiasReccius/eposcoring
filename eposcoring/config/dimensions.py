@@ -569,6 +569,13 @@ EPO_DIMENSIONS = {
             # # ((f"The company engaged an advisor {mask_token}.",0,20),(f"The company did not engage any advisor {mask_token}.",0, 20)),
             # ],
 
+            
+            
+            
+            
+            
+            
+            
             [
             ((f"We are confident {mask_token}.", 0, 20),(f"We lack confidence in {mask_token}.", 0, 20)),
             ((f"We are pleased {mask_token}.", 0, 20),(f"We are not pleased {mask_token}.", 0, 20)),
@@ -608,7 +615,7 @@ EPO_DIMENSIONS = {
             ((f"Confidence is evident {mask_token}.", 0, 20),(f"A lack of confidence is evident {mask_token}.", 0, 20)),
             ],
             ],
-        "layers": [-1,-2,-3,-4,-5,-6,-7,-8],
+        "layers": [-1],
         "concatenate_blocks": True,
         "make_orthogonal_to": [],
     },
