@@ -1,10 +1,15 @@
 import numpy as np
+import pandas as pd
 import torch
 import collections
 from typing import NamedTuple, List, Optional
 from eposcoring.models.language_model import TransformersModel
 from eposcoring.dimensions.semantic_dimension import SemanticDimension
+from sklearn.decomposition import PCA, TruncatedSVD
+from sklearn.model_selection import StratifiedKFold
 from sklearn.metrics import precision_score, recall_score, balanced_accuracy_score
+from sklearn.covariance import ledoit_wolf
+
 
 _SKL_KW = dict(average="weighted", zero_division=0)
 
@@ -261,35 +266,45 @@ class EPODimension(SemanticDimension):
         n_pca_components: int = 10,
         center: bool = True,
         clf_priors: list = None,
+        cv_csv_path: str = None,
+        n_cv_splits: int = 5,
+        precomputed_cv_sent_embs: np.ndarray = None,
         precomputed_pos_embeds: list = None,
         precomputed_neg_embeds: list = None,
     ) -> dict:
         """PCA + two binary classifiers, one per sentiment polarity.
 
-        Embeds all polar pairs, runs PCA on the differential matrix (P - N)
-        once, then fits two binary LDA/QDA classifiers in PCA space:
+        PCA is always fit on the polar-pair differential matrix (P - N).
+        Classifiers are then fit in one of two modes:
 
-            'pos' branch — positive-pole projections; classes = polar_cats
-            'neg' branch — negative-pole projections; classes = polar_cats
+        CV mode (cv_csv_path provided):
+            Sentences from the CV CSV are embedded (or supplied via
+            precomputed_cv_sent_embs), projected onto the PCA components,
+            and used as training data.  A StratifiedKFold (stratified on
+            branch × true_cat) evaluates each branch classifier; the final
+            classifier is fit on all CV data.
 
-        At inference, route a sentence to the branch matching its sentiment;
-        the classifier predicts which polar_cat it belongs to.
+        Legacy mode (cv_csv_path=None):
+            Each branch classifier is fit directly on the PCA-projected
+            polar-pair pole embeddings (original behaviour).
 
         Args:
-            estimation_method: 'lda' or 'qda'.
-            n_pca_components:  Number of PCs fed into each classifier.
-            center:            Mean-centre the differential matrix before PCA.
-            clf_priors:        Optional class priors for the classifier.
-            precomputed_pos_embeds: Optional list of pre-computed positive-pole
-                                    embeddings, one per pair in self.polar_pairs
-                                    (flat order: cat0 pairs then cat1 pairs).
-                                    When supplied together with
-                                    precomputed_neg_embeds, the LM is not invoked.
-            precomputed_neg_embeds: Counterpart for the negative pole.
+            estimation_method:       'lda' or 'qda'.
+            n_pca_components:        Number of PCs fed into each classifier.
+            center:                  Mean-centre the differential matrix before PCA.
+            clf_priors:              Optional class priors for the classifier.
+            cv_csv_path:             Path to the cross-validation CSV (same format
+                                     as the validation CSV).  Triggers CV mode.
+            n_cv_splits:             Number of folds for StratifiedKFold (default 5).
+            precomputed_cv_sent_embs: Pre-computed sentence embeddings for the CV CSV
+                                     (ndarray, n_sentences × emb_dim).  When supplied
+                                     together with cv_csv_path the LM is not invoked.
+            precomputed_pos_embeds:  Pre-computed positive-pole embeddings for the
+                                     polar pairs (flat order: cat0 then cat1).
+            precomputed_neg_embeds:  Counterpart for the negative pole.
 
         Returns:
-            dict {"pos": branch_result, "neg": branch_result}, each branch
-            following the schema of _fit_lda_for_polarity.
+            dict {"pos": branch_result, "neg": branch_result}.
         """
         if self.polar_cats is None or self.polar_pairs is None:
             raise ValueError("polar_cats and polar_pairs must be set before calling create_epo_space.")
@@ -298,21 +313,55 @@ class EPODimension(SemanticDimension):
                 f"create_epo_space requires exactly 2 polar_cats; got "
                 f"{len(self.polar_cats)}: {self.polar_cats}"
             )
+        polar_cats = list(self.polar_cats)
 
-        P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats = \
+        P_pca, N_pca, pca_comps, explained_var, all_row_data, all_cats = \
             self._embed_and_project_pca(
                 n_pca_components, center,
                 precomputed_pos_embeds=precomputed_pos_embeds,
                 precomputed_neg_embeds=precomputed_neg_embeds,
             )
 
+        if cv_csv_path is not None:
+            from eposcoring.scripts.eval_lda_validation import _embed_sentences, _build_eval_table
+
+            df_cv    = pd.read_csv(cv_csv_path)
+            eval_tbl = _build_eval_table(df_cv, polar_cats)
+            if eval_tbl.empty:
+                raise ValueError("CV CSV has no eval points — every row is neutral on both categories.")
+
+            if precomputed_cv_sent_embs is not None:
+                sent_embs = precomputed_cv_sent_embs
+            else:
+                print(f"Embedding {len(df_cv)} CV sentences…")
+                sent_embs = _embed_sentences(df_cv["sentence"].tolist(), self)
+
+            X_cv_all  = sent_embs @ pca_comps.T                    # (n_sentences, k)
+            X_cv_eval = X_cv_all[eval_tbl["row_idx"].values]       # (n_eval, k)
+
+            strat_labels = eval_tbl["branch"].values + "_" + eval_tbl["true_cat"].values
+            skf          = StratifiedKFold(n_splits=n_cv_splits, shuffle=True, random_state=42)
+            fold_indices = list(skf.split(X_cv_eval, strat_labels))
+
+            return {
+                "pos": self._fit_lda_for_polarity(
+                    estimation_method, "pos", X_cv_eval, eval_tbl, fold_indices,
+                    pca_comps, explained_var, priors=clf_priors,
+                ),
+                "neg": self._fit_lda_for_polarity(
+                    estimation_method, "neg", X_cv_eval, eval_tbl, fold_indices,
+                    pca_comps, explained_var, priors=clf_priors,
+                ),
+            }
+
+        # Legacy: train on polar-pair projections
         return {
-            "pos": self._fit_lda_for_polarity(
-                estimation_method, "pos", P_pca, pca_comps_signed,
+            "pos": self._fit_lda_poles(
+                estimation_method, "pos", P_pca, pca_comps,
                 explained_var, all_row_data, all_cats, priors=clf_priors,
             ),
-            "neg": self._fit_lda_for_polarity(
-                estimation_method, "neg", N_pca, pca_comps_signed,
+            "neg": self._fit_lda_poles(
+                estimation_method, "neg", N_pca, pca_comps,
                 explained_var, all_row_data, all_cats, priors=clf_priors,
             ),
         }
@@ -376,77 +425,209 @@ class EPODimension(SemanticDimension):
         N_all = np.array(all_neg_embeds)
 
         X_diff = P_all - N_all
-        if center:
-            X_diff = X_diff - X_diff.mean(axis=0)
-        _, S, Vt = np.linalg.svd(X_diff, full_matrices=False)
 
-        if len(S) < n_pca_components:
-            print(f"Too many components, n_pca_components reduced to {len(S)} to avoid singular covariance matrix.")
+        k = min(n_pca_components, min(X_diff.shape))
+        if k < n_pca_components:
+            print(f"Too many components, n_pca_components reduced to {k}.")
 
-        k = min(n_pca_components, len(S))
-        pca_comps = Vt[:k]
-        explained_var = S[:k] ** 2 / np.sum(S ** 2)
+        pca_model = PCA(n_components=k) if center else TruncatedSVD(n_components=k)
+        pca_model.fit(X_diff)
+
+        pca_comps   = pca_model.components_             # (k, emb_dim)
+        explained_var = pca_model.explained_variance_ratio_
 
         P_pca = P_all @ pca_comps.T
         N_pca = N_all @ pca_comps.T
 
-        signs = np.where(P_pca.mean(axis=0) >= N_pca.mean(axis=0), 1.0, -1.0)
-        P_pca = P_pca * signs
-        N_pca = N_pca * signs
-        pca_comps_signed = pca_comps * signs[:, np.newaxis]
-
-        return P_pca, N_pca, pca_comps_signed, explained_var, all_row_data, all_cats
+        return P_pca, N_pca, pca_comps, explained_var, all_row_data, all_cats
 
     def _fit_lda_for_polarity(
         self,
         estimation_method: str,
         pole: str,
-        X_pca,
-        pca_comps_signed,
-        explained_var,
-        all_row_data,
-        all_cats,
+        X_cv_eval: np.ndarray,
+        eval_tbl: pd.DataFrame,
+        fold_indices: list,
+        pca_comps: np.ndarray,
+        explained_var: np.ndarray,
         priors=None,
     ) -> dict:
-        """Fit a binary LDA or QDA on one polarity's PCA projections.
+        """Fit a binary LDA/QDA via stratified k-fold CV on projected CV sentences.
 
-        Each PCA-projected pole is one training point, labelled by its
-        polar_cat. Class indices follow the order of self.polar_cats:
-            0 -> polar_cats[0]
-            1 -> polar_cats[1]
+        Folds are shared across both branches (created in create_epo_space with
+        stratification on branch × true_cat).  Within each fold only the rows
+        belonging to `pole` ('pos' or 'neg') are used.  A final classifier is
+        then fit on *all* rows for this branch.
+
+        Args:
+            estimation_method: 'lda' or 'qda'.
+            pole:              'pos' or 'neg' — which branch to fit.
+            X_cv_eval:         (n_eval, k) — CV eval points projected onto PCA.
+            eval_tbl:          DataFrame with branch, true_cat, row_idx columns.
+            fold_indices:      List of (train_positions, val_positions) into eval_tbl.
+            pca_comps:         (k, emb_dim) — stored in the returned dict.
+            explained_var:     (k,) explained variance ratios.
+            priors:            Optional class priors.
+
+        Returns:
+            Branch result dict (same schema as _fit_lda_poles).
         """
         from sklearn.discriminant_analysis import (
             LinearDiscriminantAnalysis,
             QuadraticDiscriminantAnalysis,
         )
 
-        cat_to_idx = {c: i for i, c in enumerate(self.polar_cats)}
-        y = np.array([cat_to_idx[c] for c in all_cats])
-        X = np.asarray(X_pca)
+        cat_to_idx   = {c: i for i, c in enumerate(self.polar_cats)}
         class_labels = {i: c for c, i in cat_to_idx.items()}
 
-        if estimation_method == "qda":
-            clf = QuadraticDiscriminantAnalysis(priors=priors)
-        else:
-            clf = LinearDiscriminantAnalysis(
-                solver="eigen", shrinkage="auto", priors=priors,
-            )
-        clf.fit(X, y)
+        branch_pos      = np.where(eval_tbl["branch"].values == pole)[0]
+        global_to_local = {int(g): l for l, g in enumerate(branch_pos)}
 
-        y_pred  = clf.predict(X)
+        X_branch = X_cv_eval[branch_pos]
+        y_branch = np.array([cat_to_idx[eval_tbl.iloc[p]["true_cat"]] for p in branch_pos])
+
+        def _make_clf():
+            if estimation_method == "qda":
+                return QuadraticDiscriminantAnalysis(priors=priors)
+            return LinearDiscriminantAnalysis(solver="eigen", shrinkage="auto", priors=priors)
+
+        print(f"\n--- {pole} branch  ({len(branch_pos)} CV eval points) ---")
+
+        fold_rows = []
+        for fold_i, (train_all, val_all) in enumerate(fold_indices):
+            train_local = [global_to_local[g] for g in train_all if g in global_to_local]
+            val_local   = [global_to_local[g] for g in val_all   if g in global_to_local]
+
+            if len(train_local) < 2 or len(val_local) < 2:
+                print(f"  fold {fold_i + 1}: skipped — too few {pole}-branch examples")
+                continue
+            if len(set(y_branch[train_local])) < 2:
+                print(f"  fold {fold_i + 1}: skipped — only one class in {pole}-branch train")
+                continue
+
+            clf_fold = _make_clf()
+            clf_fold.fit(X_branch[train_local], y_branch[train_local])
+
+            # Compute alpha (regularization parameter)
+            X_train = X_branch[train_local]
+            y_train = y_branch[train_local]
+
+            X_centered = np.vstack([
+                X_train[y_train == c] - X_train[y_train == c].mean(axis=0)
+                for c in np.unique(y_train)
+            ])
+
+            _, alpha = ledoit_wolf(X_centered)
+            print(f"alpha for the fold = {alpha}")
+
+            y_pred_fold = clf_fold.predict(X_branch[val_local])
+
+            acc = balanced_accuracy_score(y_branch[val_local], y_pred_fold)
+            prc = precision_score(y_branch[val_local], y_pred_fold, **_SKL_KW)
+            rec = recall_score(y_branch[val_local], y_pred_fold, **_SKL_KW)
+            prc_per = precision_score(y_branch[val_local], y_pred_fold, average=None, labels=[0, 1], zero_division=0)
+            rec_per = recall_score(y_branch[val_local], y_pred_fold, average=None, labels=[0, 1], zero_division=0)
+            print(f"  fold {fold_i + 1}: acc={acc:.3f}  prec={prc:.3f}  rec={rec:.3f}"
+                  f"  (n_train={len(train_local)}, n_val={len(val_local)})")
+            print("    " + "  ".join(
+                f"{class_labels[i]}: prec={prc_per[i]:.3f} rec={rec_per[i]:.3f}" for i in range(2)
+            ))
+            fold_rows.append({
+                "fold":      fold_i + 1,
+                "n_train":   len(train_local),
+                "n_val":     len(val_local),
+                "accuracy":  acc,
+                "precision": prc,
+                "recall":    rec,
+                **{f"prec_{class_labels[i]}": float(prc_per[i]) for i in range(2)},
+                **{f"rec_{class_labels[i]}":  float(rec_per[i]) for i in range(2)},
+            })
+
+        cv_df = pd.DataFrame(fold_rows)
+        if not cv_df.empty:
+            print(f"  CV mean:  acc={cv_df['accuracy'].mean():.3f} ± {cv_df['accuracy'].std():.3f}"
+                  f"   prec={cv_df['precision'].mean():.3f}   rec={cv_df['recall'].mean():.3f}")
+            for i in range(2):
+                cat = class_labels[i]
+                print(f"    {cat}: prec={cv_df[f'prec_{cat}'].mean():.3f} ± {cv_df[f'prec_{cat}'].std():.3f}"
+                      f"   rec={cv_df[f'rec_{cat}'].mean():.3f} ± {cv_df[f'rec_{cat}'].std():.3f}")
+
+        clf = _make_clf()
+        clf.fit(X_branch, y_branch)
+        y_pred = clf.predict(X_branch)
+
+        prec_per = precision_score(y_branch, y_pred, average=None, labels=[0, 1], zero_division=0)
+        rec_per  = recall_score(y_branch, y_pred, average=None, labels=[0, 1], zero_division=0)
         metrics = {
-            "precision": precision_score(y, y_pred, **_SKL_KW),
-            "recall":    recall_score(y, y_pred, **_SKL_KW),
-            "accuracy":  balanced_accuracy_score(y, y_pred),
+            "precision": precision_score(y_branch, y_pred, **_SKL_KW),
+            "recall":    recall_score(y_branch, y_pred, **_SKL_KW),
+            "accuracy":  balanced_accuracy_score(y_branch, y_pred),
+            **{class_labels[i]: {"precision": float(prec_per[i]), "recall": float(rec_per[i])} for i in range(2)},
         }
 
         return {
             "estimation_method":      estimation_method,
             "pole":                   pole,
             "classifier":             clf,
-            "pca_components":         pca_comps_signed,
+            "pca_components":         pca_comps,
             "pca_explained_variance": explained_var,
             "metrics":                metrics,
+            "cv_results":             cv_df,
+            "y_pred":                 y_pred,
+            "y_true":                 y_branch,
+            "class_labels":           class_labels,
+            "all_row_data":           None,
+        }
+
+    def _fit_lda_poles(
+        self,
+        estimation_method: str,
+        pole: str,
+        X_pca,
+        pca_comps: np.ndarray,
+        explained_var: np.ndarray,
+        all_row_data,
+        all_cats,
+        priors=None,
+    ) -> dict:
+        """Legacy: fit a binary LDA/QDA on polar-pair PCA projections.
+
+        Used by create_epo_space when no cv_csv_path is provided.
+        """
+        from sklearn.discriminant_analysis import (
+            LinearDiscriminantAnalysis,
+            QuadraticDiscriminantAnalysis,
+        )
+
+        cat_to_idx   = {c: i for i, c in enumerate(self.polar_cats)}
+        class_labels = {i: c for c, i in cat_to_idx.items()}
+        y = np.array([cat_to_idx[c] for c in all_cats])
+        X = np.asarray(X_pca)
+
+        if estimation_method == "qda":
+            clf = QuadraticDiscriminantAnalysis(priors=priors)
+        else:
+            clf = LinearDiscriminantAnalysis(solver="eigen", shrinkage="auto", priors=priors)
+        clf.fit(X, y)
+
+        y_pred = clf.predict(X)
+        prec_per = precision_score(y, y_pred, average=None, labels=[0, 1], zero_division=0)
+        rec_per  = recall_score(y, y_pred, average=None, labels=[0, 1], zero_division=0)
+        metrics = {
+            "precision": precision_score(y, y_pred, **_SKL_KW),
+            "recall":    recall_score(y, y_pred, **_SKL_KW),
+            "accuracy":  balanced_accuracy_score(y, y_pred),
+            **{class_labels[i]: {"precision": float(prec_per[i]), "recall": float(rec_per[i])} for i in range(2)},
+        }
+
+        return {
+            "estimation_method":      estimation_method,
+            "pole":                   pole,
+            "classifier":             clf,
+            "pca_components":         pca_comps,
+            "pca_explained_variance": explained_var,
+            "metrics":                metrics,
+            "cv_results":             None,
             "y_pred":                 y_pred,
             "y_true":                 y,
             "class_labels":           class_labels,

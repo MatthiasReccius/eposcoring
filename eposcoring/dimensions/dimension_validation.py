@@ -237,6 +237,90 @@ def optimize_n_pca_components(
     }
 
 
+def fit_full_space_cv(
+    epo_dim,
+    cv_csv_path: str,
+    n_pca_components: int = None,
+    estimation_method: str = "lda",
+    clf_priors: list = None,
+    center: bool = True,
+    n_cv_splits: int = 5,
+) -> dict:
+    """Fit LDA on the full polar-pair PCA space, evaluated via k-fold CV.
+
+    Unlike optimize_n_pca_components / stepwise_select_polar_pairs, this
+    function uses all polar pairs unchanged and a fixed n_pca_components.
+    LDA is trained on the CV sentences (not pole embeddings) and per-fold
+    metrics are printed and returned.
+
+    Args:
+        epo_dim:           EPODimension instance.
+        cv_csv_path:       Path to the CV CSV (same format as the validation CSV).
+        n_pca_components:  PCA dimensionality. Defaults to total number of polar
+                           pairs (maximum feasible rank).
+        estimation_method: 'lda' or 'qda'.
+        clf_priors:        Optional class priors forwarded to the classifier.
+        center:            Mean-centre the differential matrix before PCA.
+        n_cv_splits:       Number of stratified folds (default 5).
+
+    Returns:
+        dict with keys:
+            epo_space    — fitted epo_space; CV results in
+                           epo_space["pos"]["cv_results"] and
+                           epo_space["neg"]["cv_results"].
+            pair_indices — {cat: [all indices]} confirming no pairs were dropped.
+    """
+    polar_cats = list(epo_dim.polar_cats)
+    if len(polar_cats) != 2:
+        raise ValueError(
+            f"fit_full_space_cv expects exactly 2 polar_cats; got {polar_cats}"
+        )
+
+    if n_pca_components is None:
+        n_pca_components = sum(len(pp) for pp in epo_dim.polar_pairs)
+        print(f"n_pca_components not specified; using {n_pca_components} (total pairs).")
+
+    pair_indices = {
+        polar_cats[c]: list(range(len(epo_dim.polar_pairs[c]))) for c in (0, 1)
+    }
+
+    print(
+        f"\nFitting full-space model "
+        f"({polar_cats[0]}={len(epo_dim.polar_pairs[0])} pairs, "
+        f"{polar_cats[1]}={len(epo_dim.polar_pairs[1])} pairs, "
+        f"n_pca={n_pca_components}, method={estimation_method})"
+    )
+
+    epo_space = epo_dim.create_epo_space(
+        n_pca_components=n_pca_components,
+        estimation_method=estimation_method,
+        clf_priors=clf_priors,
+        center=center,
+        cv_csv_path=cv_csv_path,
+        n_cv_splits=n_cv_splits,
+    )
+
+    print("\nCV summary:")
+    for branch in ("pos", "neg"):
+        cv_df = epo_space[branch].get("cv_results")
+        if cv_df is not None and not cv_df.empty:
+            print(f"  {branch}: acc={cv_df['accuracy'].mean():.3f} ± {cv_df['accuracy'].std():.3f}"
+                  f"  prec={cv_df['precision'].mean():.3f}"
+                  f"  rec={cv_df['recall'].mean():.3f}")
+            class_labels = epo_space[branch]["class_labels"]
+            for i in (0, 1):
+                cat = class_labels[i]
+                prec_col, rec_col = f"prec_{cat}", f"rec_{cat}"
+                if prec_col in cv_df.columns:
+                    print(f"    {cat}: prec={cv_df[prec_col].mean():.3f} ± {cv_df[prec_col].std():.3f}"
+                          f"   rec={cv_df[rec_col].mean():.3f} ± {cv_df[rec_col].std():.3f}")
+
+    return {
+        "epo_space":    epo_space,
+        "pair_indices": pair_indices,
+    }
+
+
 def _flatten_metrics(m: dict, polar_cats: list) -> dict:
     """Flatten the nested compute_metrics output into a single-level dict
     suitable for use as DataFrame row / metric lookup."""
