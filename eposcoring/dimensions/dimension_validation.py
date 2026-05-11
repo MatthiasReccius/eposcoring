@@ -246,36 +246,54 @@ def fit_full_space_cv(
     cv_csv_path: str,
     clf_priors: list = None,
     n_cv_splits: int = 5,
+    n_outer_splits: int = 5,
     max_pls_components: int = None,
+    classifier: str = "plsda",
 ) -> dict:
-    """PLS-DA on pole-differential projections, with CV to select n_components.
+    """PLS-DA on pole-differential projections with nested CV.
 
     Procedure:
       1. Embed all poles once → diff_matrix (n_pairs × emb_dim).
-      2. Embed CV sentences once → project onto diff_matrix:
-         X = sent_embs @ diff_matrix.T  (n_eval × n_pairs).
+      2. Embed CV sentences once → X = sent_embs @ diff_matrix.T (n_eval × n_pairs).
       3. Labels = polar_cat index only (no pos/neg branch distinction).
-      4. Stratified k-fold CV over K = 1 … max_pls_components:
-         fit PLSRegression + LDA per fold, pick K with best mean balanced_acc.
-      5. Fit final PLS + LDA on all data with optimal K.
+      4. Nested CV for an honest generalisation estimate:
+           outer fold f: split into D_train(f) / D_test(f).
+             inner CV on D_train(f): select K*(f) = argmax mean balanced_acc.
+             refit on D_train(f) with K*(f); evaluate once on D_test(f) → θ̂(f).
+         Report mean/std of {θ̂(f)} and K*(f) per outer fold.
+      5. Single CV on all data → K*; fit the deployable model.
 
     Args:
         epo_dim:              EPODimension instance.
         cv_csv_path:          Path to the CV CSV.
-        clf_priors:           Optional class priors forwarded to LDA.
-        n_cv_splits:          Number of stratified folds (default 5).
+        clf_priors:           Optional class priors forwarded to LDA (ignored for
+                              classifier='plsda').
+        n_cv_splits:          Inner CV folds for K-selection (default 5).
+        n_outer_splits:       Outer CV folds for the nested estimate (default 5).
         max_pls_components:   Upper bound on K candidates (defaults to n_pairs).
+        classifier:           'plsda' — threshold PLS Y-hat at 0.5;
+                              'lda'   — LDA on PLS X-scores (Ledoit-Wolf shrinkage);
+                              'qda'   — QDA on PLS X-scores.
+                              Default: 'plsda'.
 
     Returns:
         dict with keys:
-            pls          — fitted PLSRegression (optimal K, all data).
-            classifier   — fitted LinearDiscriminantAnalysis on PLS scores.
-            diff_matrix  — (n_pairs × emb_dim) pole differential matrix.
-            best_k       — optimal number of PLS components.
-            pair_indices — {cat: [all indices]} (no pairs dropped).
-            cv_results   — DataFrame: K, mean_balanced_acc, std_balanced_acc.
-            label_map    — {polar_cat_name: int_label}.
+            pls               — fitted PLSRegression (K*, all data).
+            classifier        — fitted LDA, or None when classifier='plsda'.
+            diff_matrix       — (n_pairs × emb_dim) pole differential matrix.
+            best_k            — K* from single CV on all data.
+            pair_indices      — {cat: [all indices]} (no pairs dropped).
+            single_cv_results — DataFrame: K, mean_balanced_acc, std_balanced_acc
+                                (single CV on all data used to select best_k).
+            nested_cv_results — DataFrame: outer_fold, best_k, balanced_acc
+                                (one row per outer fold; honest generalisation).
+            nested_mean       — mean balanced_acc across outer folds.
+            nested_std        — std  balanced_acc across outer folds (ddof=1).
+            label_map         — {polar_cat_name: int_label}.
     """
+    if classifier not in ("plsda", "lda", "qda"):
+        raise ValueError(f"classifier must be 'plsda', 'lda', or 'qda'; got {classifier!r}")
+
     polar_cats = list(epo_dim.polar_cats)
     if len(polar_cats) != 2:
         raise ValueError(f"fit_full_space_cv expects exactly 2 polar_cats; got {polar_cats}")
@@ -284,12 +302,13 @@ def fit_full_space_cv(
     n0, n1 = len(polar_pairs_orig[0]), len(polar_pairs_orig[1])
     n_pairs = n0 + n1
 
-    # ── embed poles once → build differential matrix ──────────────────────
+    # ── embed poles once → differential matrix ────────────────────────────
     print("Embedding all polar pairs once…")
     pos_cache, neg_cache = _embed_all_polar_pairs(epo_dim, polar_pairs_orig)
     pos_flat = [pos_cache[c][i] for c in (0, 1) for i in range(len(polar_pairs_orig[c]))]
     neg_flat = [neg_cache[c][i] for c in (0, 1) for i in range(len(polar_pairs_orig[c]))]
     diff_matrix = np.array(pos_flat) - np.array(neg_flat)  # (n_pairs, emb_dim)
+    diff_matrix = diff_matrix / np.linalg.norm(diff_matrix, axis=1, keepdims=True)
     print(f"  diff_matrix: {n_pairs} pairs × {diff_matrix.shape[1]} dims.\n")
 
     # ── embed CV sentences once → project onto differentials ──────────────
@@ -303,61 +322,98 @@ def fit_full_space_cv(
 
     row_indices = eval_tbl["row_idx"].values
     X = sent_embs_all[row_indices] @ diff_matrix.T  # (n_eval, n_pairs)
+    X = X / np.linalg.norm(X, axis=1, keepdims=True)
 
     label_map = {polar_cats[0]: 0, polar_cats[1]: 1}
     y = np.array([label_map[cat] for cat in eval_tbl["true_cat"].values])
 
-    # ── select K via stratified k-fold CV ────────────────────────────────
-    _max_k = min(n_pairs, len(y) - 1)
-    if max_pls_components is not None:
-        _max_k = min(_max_k, max_pls_components)
-    k_candidates = list(range(1, _max_k + 1))
-    print(f"Searching K in 1…{_max_k} ({n_cv_splits}-fold stratified CV)…")
+    # ── shared helpers ────────────────────────────────────────────────────
 
-    skf = StratifiedKFold(n_splits=n_cv_splits, shuffle=True, random_state=42)
-    cv_rows = []
-    for K in k_candidates:
-        fold_scores = []
-        print(X)
-        for train_idx, val_idx in skf.split(X, y):
-            X_tr, X_val = X[train_idx], X[val_idx]
-            y_tr, y_val = y[train_idx], y[val_idx]
-            try:
-                pls_cv = PLSRegression(n_components=K)
-                X_pls_tr = pls_cv.fit_transform(X_tr, y_tr.reshape(-1, 1))[0]
-                lda_cv = LinearDiscriminantAnalysis(priors=clf_priors)
-                lda_cv.fit(X_pls_tr, y_tr)
-                X_pls_val = pls_cv.transform(X_val)
-                fold_scores.append(_balanced_acc(y_val, lda_cv.predict(X_pls_val)))
-            except Exception:
-                fold_scores.append(float("nan"))
-        mean_score = float(np.nanmean(fold_scores))
-        std_score  = float(np.nanstd(fold_scores))
-        cv_rows.append({"K": K, "mean_balanced_acc": mean_score, "std_balanced_acc": std_score})
-        print(f"  K={K:2d}  balanced_acc={mean_score:.3f} ± {std_score:.3f}")
+    def _fit(X_tr, y_tr, K):
+        """Fit PLSRegression (+ optional LDA/QDA) on (X_tr, y_tr) with K components."""
+        pls = PLSRegression(n_components=K)
+        if classifier == "plsda":
+            pls.fit(X_tr, y_tr.reshape(-1, 1))
+            return pls, None
+        X_pls = pls.fit_transform(X_tr, y_tr.reshape(-1, 1))[0]
+        if classifier == "lda":
+            disc = LinearDiscriminantAnalysis(solver="eigen", priors=clf_priors, shrinkage="auto")
+        disc.fit(X_pls, y_tr)
+        return pls, disc
 
-    cv_df = pd.DataFrame(cv_rows)
-    best_k = int(cv_df.loc[cv_df["mean_balanced_acc"].idxmax(), "K"])
-    best_score = float(cv_df.loc[cv_df["K"] == best_k, "mean_balanced_acc"].iloc[0])
-    print(f"\n  -> best K={best_k}  balanced_acc={best_score:.3f}")
+    def _predict(pls, disc, X_te):
+        """Predict class labels for X_te using the fitted model."""
+        if classifier == "plsda":
+            return (pls.predict(X_te).flatten() >= 0.5).astype(int)
+        return disc.predict(pls.transform(X_te))
 
-    # ── fit final model on all data with optimal K ────────────────────────
-    print(f"\nFitting final PLS-DA (K={best_k}) on all {len(y)} eval points…")
-    pls_final = PLSRegression(n_components=best_k)
-    X_pls_all = pls_final.fit_transform(X, y.reshape(-1, 1))[0]
-    lda_final = LinearDiscriminantAnalysis(priors=clf_priors)
-    lda_final.fit(X_pls_all, y)
+    def _inner_cv(X_tr, y_tr, skf_inner):
+        """Run K-selection CV on (X_tr, y_tr); return (best_k, cv_table)."""
+        _max_k = min(n_pairs, len(y_tr) - 1)
+        if max_pls_components is not None:
+            _max_k = min(_max_k, max_pls_components)
+        rows = []
+        for K in range(1, _max_k + 1):
+            scores = []
+            for ti, vi in skf_inner.split(X_tr, y_tr):
+                try:
+                    p, l = _fit(X_tr[ti], y_tr[ti], K)
+                    scores.append(_balanced_acc(y_tr[vi], _predict(p, l, X_tr[vi])))
+                except Exception:
+                    scores.append(float("nan"))
+            rows.append({"K": K,
+                         "mean_balanced_acc": float(np.nanmean(scores)),
+                         "std_balanced_acc":  float(np.nanstd(scores))})
+        tbl = pd.DataFrame(rows)
+        k_star = int(tbl.loc[tbl["mean_balanced_acc"].idxmax(), "K"])
+        return k_star, tbl
+
+    # ── nested CV: honest generalisation estimate ─────────────────────────
+    outer_skf = StratifiedKFold(n_splits=n_outer_splits, shuffle=True, random_state=42)
+    inner_skf = StratifiedKFold(n_splits=n_cv_splits,   shuffle=True, random_state=0)
+
+    print(f"Nested CV ({n_outer_splits} outer × {n_cv_splits} inner folds)…")
+    outer_rows = []
+    for fold, (outer_tr, outer_te) in enumerate(outer_skf.split(X, y), start=1):
+        k_f, _ = _inner_cv(X[outer_tr], y[outer_tr], inner_skf)
+        pls_f, lda_f = _fit(X[outer_tr], y[outer_tr], k_f)
+        score_f = _balanced_acc(y[outer_te], _predict(pls_f, lda_f, X[outer_te]))
+        print(f"  outer fold {fold}: K*={k_f}  balanced_acc={score_f:.3f}")
+        outer_rows.append({"outer_fold": fold, "best_k": k_f, "balanced_acc": score_f})
+
+    nested_df   = pd.DataFrame(outer_rows)
+    nested_mean = float(nested_df["balanced_acc"].mean())
+    nested_std  = float(nested_df["balanced_acc"].std(ddof=1))
+    print(f"  nested CV estimate: {nested_mean:.3f} ± {nested_std:.3f}  "
+          f"(K* per fold: {list(nested_df['best_k'])})")
+
+    # ── single CV on all data → K* for the deployable model ──────────────
+    full_skf = StratifiedKFold(n_splits=n_cv_splits, shuffle=True, random_state=42)
+    print(f"\nSingle CV on all {len(y)} points to select final K…")
+    best_k, single_cv_df = _inner_cv(X, y, full_skf)
+    for _, row in single_cv_df.iterrows():
+        print(f"  K={int(row['K']):2d}  balanced_acc={row['mean_balanced_acc']:.3f}"
+              f" ± {row['std_balanced_acc']:.3f}")
+    print(f"  -> best K={best_k}  "
+          f"balanced_acc={single_cv_df.loc[single_cv_df['K']==best_k, 'mean_balanced_acc'].iloc[0]:.3f}")
+
+    # ── fit final deployable model on all data ────────────────────────────
+    print(f"\nFitting final model (K={best_k}, classifier={classifier!r}) on {len(y)} points…")
+    pls_final, clf_final = _fit(X, y, best_k)
 
     pair_indices = {polar_cats[c]: list(range(len(polar_pairs_orig[c]))) for c in (0, 1)}
 
     return {
-        "pls":          pls_final,
-        "classifier":   lda_final,
-        "diff_matrix":  diff_matrix,
-        "best_k":       best_k,
-        "pair_indices": pair_indices,
-        "cv_results":   cv_df,
-        "label_map":    label_map,
+        "pls":               pls_final,
+        "classifier":        clf_final,
+        "diff_matrix":       diff_matrix,
+        "best_k":            best_k,
+        "pair_indices":      pair_indices,
+        "single_cv_results": single_cv_df,
+        "nested_cv_results": nested_df,
+        "nested_mean":       nested_mean,
+        "nested_std":        nested_std,
+        "label_map":         label_map,
     }
 
 

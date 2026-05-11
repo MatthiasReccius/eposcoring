@@ -114,6 +114,9 @@ class SemanticDimension:
             # and average or concatenate them over the requested layers of the model.
 
             with torch.no_grad():
+                # output = self.language_model.model.encoder(
+                #     **sent_encoded,
+                #     output_hidden_states=True)
                 output = self.language_model.model(**sent_encoded)
                 states = output.hidden_states
 

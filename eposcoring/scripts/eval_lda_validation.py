@@ -43,6 +43,9 @@ def _embed_sentences(sentences, epo_dim):
         n_tokens = int(attention.sum().item())
 
         with torch.no_grad():
+            # out = lm.model.encoder(
+            #     **sent_encoded,
+            #     output_hidden_states=True)
             out = lm.model(**enc)
             states = out.hidden_states
 
@@ -96,7 +99,7 @@ def _build_eval_table(df, polar_cats, include_branch: bool = False):
                     f"at row {row_idx}. Expected 0, 1, or 2."
                 )
             row_dict = {
-                "id":       row.get("id", row_idx),
+                "id":       row.get( "id", row_idx),
                 "sentence": row["sentence"],
                 "true_cat": cat,
                 "row_idx":  row_idx,
