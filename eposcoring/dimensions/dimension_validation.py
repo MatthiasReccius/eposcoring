@@ -240,35 +240,33 @@ def optimize_n_pca_components(
 def fit_full_space_cv(
     epo_dim,
     cv_csv_path: str,
-    n_pca_components: int = None,
-    estimation_method: str = "lda",
     clf_priors: list = None,
     center: bool = True,
     n_cv_splits: int = 5,
 ) -> dict:
-    """Fit LDA on the full polar-pair PCA space, evaluated via k-fold CV.
+    """LDA on the full polar-pair PCA space with CV and Pareto backward elimination.
 
-    Unlike optimize_n_pca_components / stepwise_select_polar_pairs, this
-    function uses all polar pairs unchanged and a fixed n_pca_components.
-    LDA is trained on the CV sentences (not pole embeddings) and per-fold
-    metrics are printed and returned.
+    Procedure:
+      1. Embed all poles and CV sentences once and cache both.
+      2. Fit LDA via k-fold CV using all poles; n_pca = total poles (max rank).
+      3. Single-elimination round: drop each pole separately, re-estimate PCA
+         (n_pca = remaining poles) and LDA CV. Accept the best Pareto-improving
+         drop: balanced_acc strictly increases and neither branch accuracy
+         decreases (comparisons use CV fold means, not individual folds).
+      4. Repeat until no Pareto improvement remains.
 
     Args:
-        epo_dim:           EPODimension instance.
-        cv_csv_path:       Path to the CV CSV (same format as the validation CSV).
-        n_pca_components:  PCA dimensionality. Defaults to total number of polar
-                           pairs (maximum feasible rank).
-        estimation_method: 'lda' or 'qda'.
-        clf_priors:        Optional class priors forwarded to the classifier.
-        center:            Mean-centre the differential matrix before PCA.
-        n_cv_splits:       Number of stratified folds (default 5).
+        epo_dim:      EPODimension instance.
+        cv_csv_path:  Path to the CV CSV (same format as the validation CSV).
+        clf_priors:   Optional class priors forwarded to LDA.
+        center:       Mean-centre the differential matrix before PCA.
+        n_cv_splits:  Number of stratified folds (default 5).
 
     Returns:
         dict with keys:
-            epo_space    — fitted epo_space; CV results in
-                           epo_space["pos"]["cv_results"] and
-                           epo_space["neg"]["cv_results"].
-            pair_indices — {cat: [all indices]} confirming no pairs were dropped.
+            epo_space    — fitted epo_space at the final selection.
+            pair_indices — {cat: [retained indices]} into original polar_pairs.
+            history      — DataFrame of all evaluated drops with CV summary stats.
     """
     polar_cats = list(epo_dim.polar_cats)
     if len(polar_cats) != 2:
@@ -276,48 +274,175 @@ def fit_full_space_cv(
             f"fit_full_space_cv expects exactly 2 polar_cats; got {polar_cats}"
         )
 
-    if n_pca_components is None:
-        n_pca_components = sum(len(pp) for pp in epo_dim.polar_pairs)
-        print(f"n_pca_components not specified; using {n_pca_components} (total pairs).")
+    polar_pairs_orig = [list(pp) for pp in epo_dim.polar_pairs]
+    n0, n1 = len(polar_pairs_orig[0]), len(polar_pairs_orig[1])
 
-    pair_indices = {
-        polar_cats[c]: list(range(len(epo_dim.polar_pairs[c]))) for c in (0, 1)
-    }
+    # ── embed poles once ──────────────────────────────────────────────────
+    print("Embedding all polar pairs once…")
+    pos_cache, neg_cache = _embed_all_polar_pairs(epo_dim, polar_pairs_orig)
+    print(f"  cached {n0 + n1} poles.\n")
 
-    print(
-        f"\nFitting full-space model "
-        f"({polar_cats[0]}={len(epo_dim.polar_pairs[0])} pairs, "
-        f"{polar_cats[1]}={len(epo_dim.polar_pairs[1])} pairs, "
-        f"n_pca={n_pca_components}, method={estimation_method})"
-    )
+    # ── embed CV sentences once ───────────────────────────────────────────
+    print("Embedding CV sentences once…")
+    df_cv = pd.read_csv(cv_csv_path)
+    cv_sent_embs = _embed_sentences(df_cv["sentence"].tolist(), epo_dim)
+    print(f"  {len(df_cv)} CV sentences embedded.\n")
 
-    epo_space = epo_dim.create_epo_space(
-        n_pca_components=n_pca_components,
-        estimation_method=estimation_method,
-        clf_priors=clf_priors,
-        center=center,
-        cv_csv_path=cv_csv_path,
-        n_cv_splits=n_cv_splits,
-    )
+    def _evaluate_cv(selected_idx):
+        """Mutate epo_dim.polar_pairs, fit LDA via CV; n_pca = total selected poles."""
+        n_pca = sum(len(sel) for sel in selected_idx)
+        epo_dim.polar_pairs = [
+            [polar_pairs_orig[c][i] for i in selected_idx[c]]
+            for c in (0, 1)
+        ]
+        pos_sel = [pos_cache[c][i] for c in (0, 1) for i in selected_idx[c]]
+        neg_sel = [neg_cache[c][i] for c in (0, 1) for i in selected_idx[c]]
+        space = epo_dim.create_epo_space(
+            n_pca_components=n_pca,
+            estimation_method="lda",
+            clf_priors=clf_priors,
+            center=center,
+            cv_csv_path=cv_csv_path,
+            n_cv_splits=n_cv_splits,
+            precomputed_cv_sent_embs=cv_sent_embs,
+            precomputed_pos_embeds=pos_sel,
+            precomputed_neg_embeds=neg_sel,
+        )
+        cv_pos = space["pos"].get("cv_results")
+        cv_neg = space["neg"].get("cv_results")
+        if cv_pos is None or cv_neg is None or cv_pos.empty or cv_neg.empty:
+            raise ValueError("CV results missing from epo_space.")
+        acc_pos = float(cv_pos["accuracy"].mean())
+        acc_neg = float(cv_neg["accuracy"].mean())
+        summary = {
+            "balanced_acc": (acc_pos + acc_neg) / 2.0,
+            "acc_pos":       acc_pos,
+            "acc_neg":       acc_neg,
+        }
+        return space, summary
 
-    print("\nCV summary:")
+    selected_idx = [list(range(n0)), list(range(n1))]
+    history = []
+
+    try:
+        # ── baseline ─────────────────────────────────────────────────────
+        print(f"Baseline: {polar_cats[0]}={n0} + {polar_cats[1]}={n1} poles, n_pca={n0 + n1}")
+        best_space, best_summary = _evaluate_cv(selected_idx)
+        best_selected = [list(s) for s in selected_idx]
+        print(f"  balanced_acc={best_summary['balanced_acc']:.3f}  "
+              f"acc_pos={best_summary['acc_pos']:.3f}  "
+              f"acc_neg={best_summary['acc_neg']:.3f}")
+        history.append({
+            "round": 0, "action": "baseline",
+            "cat": None, "pair_idx": None,
+            "committed": True, "error": None,
+            **best_summary,
+        })
+
+        # ── backward elimination ──────────────────────────────────────────
+        round_index = 0
+        while True:
+            round_index += 1
+            droppable = [
+                (c, p)
+                for c in (0, 1)
+                if len(selected_idx[c]) > 1
+                for p in selected_idx[c]
+            ]
+            if not droppable:
+                print("\nAll cats at minimum (1 pair); nothing left to drop.")
+                break
+
+            print(f"\n--- round {round_index}: evaluating {len(droppable)} candidate drops ---")
+
+            round_results = []  # (c_i, p_i, space_or_None, summary_or_None, error_or_None)
+            pareto_candidates = []  # (c_i, p_i, space, summary)
+
+            for c_i, p_i in droppable:
+                trial = [list(s) for s in selected_idx]
+                trial[c_i].remove(p_i)
+                cat_label = polar_cats[c_i]
+                try:
+                    space, summary = _evaluate_cv(trial)
+                    is_pareto = (
+                        summary["balanced_acc"] > best_summary["balanced_acc"]
+                        and summary["acc_pos"] >= best_summary["acc_pos"]
+                        and summary["acc_neg"] >= best_summary["acc_neg"]
+                    )
+                    flag = "  [Pareto]" if is_pareto else ""
+                    print(f"  drop {cat_label}[{p_i}]  "
+                          f"balanced_acc={summary['balanced_acc']:.3f}  "
+                          f"acc_pos={summary['acc_pos']:.3f}  "
+                          f"acc_neg={summary['acc_neg']:.3f}{flag}")
+                    round_results.append((c_i, p_i, space, summary, None))
+                    if is_pareto:
+                        pareto_candidates.append((c_i, p_i, space, summary))
+                except (np.linalg.LinAlgError, ValueError) as e:
+                    print(f"  drop {cat_label}[{p_i}]  error: {e}")
+                    round_results.append((c_i, p_i, None, None, str(e)))
+
+            # Decide: pick the Pareto candidate with the highest balanced_acc
+            committed_pair = None
+            if pareto_candidates:
+                best_c, best_p, best_space, best_summary = max(
+                    pareto_candidates, key=lambda x: x[3]["balanced_acc"]
+                )
+                committed_pair = (best_c, best_p)
+                selected_idx[best_c].remove(best_p)
+                best_selected = [list(s) for s in selected_idx]
+                cat_label = polar_cats[best_c]
+                n_remaining = sum(len(s) for s in selected_idx)
+                print(f"  -> dropped {cat_label}[{best_p}]  "
+                      f"balanced_acc={best_summary['balanced_acc']:.3f}  "
+                      f"acc_pos={best_summary['acc_pos']:.3f}  "
+                      f"acc_neg={best_summary['acc_neg']:.3f}  "
+                      f"(remaining poles: {n_remaining})")
+            else:
+                print("  no Pareto-improving drop found; stopping.")
+
+            for c_i, p_i, space, summary, err in round_results:
+                committed = committed_pair == (c_i, p_i)
+                history.append({
+                    "round":     round_index,
+                    "action":    f"drop {polar_cats[c_i]}[{p_i}]",
+                    "cat":       polar_cats[c_i],
+                    "pair_idx":  p_i,
+                    "committed": committed,
+                    "error":     err,
+                    **(summary if summary is not None else
+                       {"balanced_acc": float("nan"), "acc_pos": float("nan"), "acc_neg": float("nan")}),
+                })
+
+            if committed_pair is None:
+                break
+
+    finally:
+        epo_dim.polar_pairs = polar_pairs_orig
+
+    pair_indices = {polar_cats[c]: best_selected[c] for c in (0, 1)}
+    print(f"\nFinal: {polar_cats[0]}={best_selected[0]}, {polar_cats[1]}={best_selected[1]}")
+    print(f"  balanced_acc={best_summary['balanced_acc']:.3f}  "
+          f"acc_pos={best_summary['acc_pos']:.3f}  "
+          f"acc_neg={best_summary['acc_neg']:.3f}")
+
+    print("\nFinal CV detail:")
     for branch in ("pos", "neg"):
-        cv_df = epo_space[branch].get("cv_results")
+        cv_df = best_space[branch].get("cv_results")
         if cv_df is not None and not cv_df.empty:
-            print(f"  {branch}: acc={cv_df['accuracy'].mean():.3f} ± {cv_df['accuracy'].std():.3f}"
-                  f"  prec={cv_df['precision'].mean():.3f}"
-                  f"  rec={cv_df['recall'].mean():.3f}")
-            class_labels = epo_space[branch]["class_labels"]
+            print(f"  {branch}: acc={cv_df['accuracy'].mean():.3f} ± {cv_df['accuracy'].std():.3f}")
+            class_labels = best_space[branch]["class_labels"]
             for i in (0, 1):
                 cat = class_labels[i]
-                prec_col, rec_col = f"prec_{cat}", f"rec_{cat}"
-                if prec_col in cv_df.columns:
+                prec_col = f"prec_{cat}"
+                rec_col  = f"rec_{cat}"
+                if rec_col in cv_df.columns:
                     print(f"    {cat}: prec={cv_df[prec_col].mean():.3f} ± {cv_df[prec_col].std():.3f}"
-                          f"   rec={cv_df[rec_col].mean():.3f} ± {cv_df[rec_col].std():.3f}")
+                          f"  rec={cv_df[rec_col].mean():.3f} ± {cv_df[rec_col].std():.3f}")
 
     return {
-        "epo_space":    epo_space,
+        "epo_space":    best_space,
         "pair_indices": pair_indices,
+        "history":      pd.DataFrame(history),
     }
 
 
