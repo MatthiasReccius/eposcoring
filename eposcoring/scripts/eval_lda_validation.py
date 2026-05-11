@@ -72,12 +72,13 @@ def _resolve_cat_columns(df, polar_cats):
     return cat_to_col
 
 
-def _build_eval_table(df, polar_cats):
+def _build_eval_table(df, polar_cats, include_branch: bool = False):
     """Melt the CSV into one row per eval point.
 
     Returns a DataFrame with columns:
-        id, sentence, true_cat, branch ('pos'|'neg'), row_idx
-    where row_idx is the original DataFrame row index (used to index back
+        id, sentence, true_cat, row_idx
+    and optionally branch ('pos'|'neg') when include_branch=True.
+    row_idx is the original DataFrame row index (used to index back
     into the embedding matrix).
     """
     cat_to_col = _resolve_cat_columns(df, polar_cats)
@@ -94,16 +95,17 @@ def _build_eval_table(df, polar_cats):
                     f"Unexpected value {val!r} in column '{cat_to_col[cat]}' "
                     f"at row {row_idx}. Expected 0, 1, or 2."
                 )
-            rows.append({
+            row_dict = {
                 "id":       row.get("id", row_idx),
                 "sentence": row["sentence"],
                 "true_cat": cat,
-                "branch":   "pos" if v == 1 else "neg",
                 "row_idx":  row_idx,
-            })
+            }
+            if include_branch:
+                row_dict["branch"] = "pos" if v == 1 else "neg"
+            rows.append(row_dict)
             break   # main-cat takes priority; do not also append for nuisance
 
-    print(rows)
     return pd.DataFrame(rows)
 
 
@@ -134,7 +136,7 @@ def eval_oos_local(epo_dim, epo_space, csv_path):
         )
 
     df = pd.read_csv(csv_path)
-    eval_tbl = _build_eval_table(df, polar_cats)
+    eval_tbl = _build_eval_table(df, polar_cats, include_branch=True)
     if eval_tbl.empty:
         raise ValueError("No eval points found — every row was neutral on both categories.")
 
