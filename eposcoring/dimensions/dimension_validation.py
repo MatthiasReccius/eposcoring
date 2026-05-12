@@ -1,4 +1,4 @@
-"""
+﻿"""
 optimize_n_pca_components(epo_dim, csv_path, ...)
 
 Sweeps n_pca_components and selects the value maximising a chosen OOS metric
@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 from sklearn.cross_decomposition import PLSRegression
-from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+from sklearn.discriminant_analysis import LinearDiscriminantAnalysis, QuadraticDiscriminantAnalysis
 from sklearn.model_selection import StratifiedKFold
 from sklearn.metrics import balanced_accuracy_score as _balanced_acc
 from eposcoring.scripts.eval_lda_validation import (
@@ -271,9 +271,11 @@ def fit_full_space_cv(
         n_cv_splits:          Inner CV folds for K-selection (default 5).
         n_outer_splits:       Outer CV folds for the nested estimate (default 5).
         max_pls_components:   Upper bound on K candidates (defaults to n_pairs).
-        classifier:           'plsda' — threshold PLS Y-hat at 0.5;
-                              'lda'   — LDA on PLS X-scores (Ledoit-Wolf shrinkage);
-                              'qda'   — QDA on PLS X-scores.
+        classifier:           'plsda'      — threshold PLS Y-hat at 0.5;
+                              'lda'        — LDA on PLS X-scores (Ledoit-Wolf shrinkage);
+                              'qda'        — QDA on PLS X-scores;
+                              'lda_direct' — LDA fitted directly on X (no PLS);
+                              'qda_direct' — QDA fitted directly on X (no PLS).
                               Default: 'plsda'.
 
     Returns:
@@ -291,8 +293,8 @@ def fit_full_space_cv(
             nested_std        — std  balanced_acc across outer folds (ddof=1).
             label_map         — {polar_cat_name: int_label}.
     """
-    if classifier not in ("plsda", "lda", "qda"):
-        raise ValueError(f"classifier must be 'plsda', 'lda', or 'qda'; got {classifier!r}")
+    if classifier not in ("plsda", "lda", "qda", "lda_direct", "qda_direct"):
+        raise ValueError(f"classifier must be 'plsda', 'lda', 'qda', 'lda_direct', or 'qda_direct'; got {classifier!r}")
 
     polar_cats = list(epo_dim.polar_cats)
     if len(polar_cats) != 2:
@@ -329,15 +331,28 @@ def fit_full_space_cv(
 
     # ── shared helpers ────────────────────────────────────────────────────
 
+    _direct = classifier in ("lda_direct", "qda_direct")
+
     def _fit(X_tr, y_tr, K):
-        """Fit PLSRegression (+ optional LDA/QDA) on (X_tr, y_tr) with K components."""
+        """Fit PLS (+ optional LDA/QDA) or direct LDA/QDA on (X_tr, y_tr)."""
+        if _direct:
+            disc = (
+                LinearDiscriminantAnalysis(solver="eigen", priors=clf_priors, shrinkage="auto")
+                if classifier == "lda_direct"
+                else QuadraticDiscriminantAnalysis(priors=clf_priors)
+            )
+            disc.fit(X_tr, y_tr)
+            return None, disc
         pls = PLSRegression(n_components=K)
         if classifier == "plsda":
             pls.fit(X_tr, y_tr.reshape(-1, 1))
             return pls, None
         X_pls = pls.fit_transform(X_tr, y_tr.reshape(-1, 1))[0]
-        if classifier == "lda":
-            disc = LinearDiscriminantAnalysis(solver="eigen", priors=clf_priors, shrinkage="auto")
+        disc = (
+            LinearDiscriminantAnalysis(solver="eigen", priors=clf_priors, shrinkage="auto")
+            if classifier == "lda"
+            else QuadraticDiscriminantAnalysis(solver="eigen",priors=clf_priors,shrinkage="auto")
+        )
         disc.fit(X_pls, y_tr)
         return pls, disc
 
@@ -345,12 +360,15 @@ def fit_full_space_cv(
         """Predict class labels for X_te using the fitted model."""
         if classifier == "plsda":
             return (pls.predict(X_te).flatten() >= 0.5).astype(int)
+        if _direct:
+            return disc.predict(X_te)
         return disc.predict(pls.transform(X_te))
 
     def _inner_cv(X_tr, y_tr, skf_inner):
         """Run K-selection CV on (X_tr, y_tr); return (best_k, cv_table)."""
-        _max_k = min(n_pairs, len(y_tr) - 1)
-        if max_pls_components is not None:
+        # Direct classifiers ignore K; a single dummy pass suffices.
+        _max_k = 1 if _direct else min(n_pairs, len(y_tr) - 1)
+        if not _direct and max_pls_components is not None:
             _max_k = min(_max_k, max_pls_components)
         rows = []
         for K in range(1, _max_k + 1):
