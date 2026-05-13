@@ -1,0 +1,337 @@
+{
+  "model_path": "answerdotai/ModernBERT-large",
+  "layers": [
+    -1
+  ],
+  "concatenate": true,
+  "dim_name": "epo_dim_pca",
+  "polar_cats": [
+    "Substance",
+    "Tone"
+  ],
+  "pairs_text": [
+    {
+      "cat": "Substance",
+      "pos": "<mask> revenue has increased <mask>.",
+      "neg": "<mask> revenue has decreased <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> revenue growth was high <mask>.",
+      "neg": "<mask> revenue growth was low <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> per-share earnings have momentum <mask>.",
+      "neg": "<mask> per-share earnings lack momentum <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> margins are high <mask>.",
+      "neg": "<mask> margins are low <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> margins have expanded <mask>.",
+      "neg": "<mask> margins have contracted <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> guidance was revised upward <mask>.",
+      "neg": "<mask> guidance was revised downward <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> orders are at a record high <mask>.",
+      "neg": "<mask> orders are at a record low <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> orders stand at a record high <mask>.",
+      "neg": "<mask> orders stand at a record low <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> a profit of <mask> was reported.",
+      "neg": "<mask> a loss of <mask> was reported."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> profits have risen <mask>.",
+      "neg": "<mask> profits have fallen <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> EPS have exceeded guidance <mask>.",
+      "neg": "<mask> EPS came in below guidance <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> growth has accelerated <mask>.",
+      "neg": "<mask> growth has decelerated <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> cash flow turned positive <mask>.",
+      "neg": "<mask> cash flow turned negative at <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> costs have decreased <mask>.",
+      "neg": "<mask> costs have increased by <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> expenses have gone down <mask>.",
+      "neg": "<mask> expenses have gone up <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> debt has decreased <mask>.",
+      "neg": "<mask> debt has increased <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> the tax rate has decreased <mask>.",
+      "neg": "<mask> the tax rate has increased <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> the effective tax rate was lower than expected <mask>.",
+      "neg": "<mask> the effective tax rate was higher than expected <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> the debt-to-equity ratio has declined <mask>.",
+      "neg": "<mask> the debt-to-equity ratio has risen <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> customer churn has fallen <mask>.",
+      "neg": "<mask> customer churn has risen <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> days sales outstanding have decreased <mask>.",
+      "neg": "<mask> days sales outstanding have increased <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> the cost-to-income ratio has fallen <mask>.",
+      "neg": "<mask> the cost-to-income ratio has risen <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> inventory days on hand have decreased <mask>.",
+      "neg": "<mask> inventory days on hand have increased <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> the effective interest rate on debt has fallen <mask>.",
+      "neg": "<mask> the effective interest rate on debt has risen <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> warranty claims have decreased <mask>.",
+      "neg": "<mask> warranty claims have increased <mask>."
+    },
+    {
+      "cat": "Substance",
+      "pos": "<mask> employee attrition has declined <mask>.",
+      "neg": "<mask> employee attrition has risen <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we are confident <mask>.",
+      "neg": "<mask> we lack confidence in <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we are confident <mask>.",
+      "neg": "<mask> we are not confident <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> the company is confident <mask>.",
+      "neg": "<mask> the company is not confident <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we have confidence <mask>.",
+      "neg": "<mask> we lack confidence <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> there is plenty of confidence <mask>.",
+      "neg": "<mask> there is a lack of confidence <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> there is confidence in <mask>.",
+      "neg": "<mask> there is little confidence in <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we are confident in <mask>.",
+      "neg": "<mask> we have doubts about <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> confidence is evident <mask>.",
+      "neg": "<mask> a lack of confidence is evident <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> the have no doubts about <mask>.",
+      "neg": "<mask> we have doubts about <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> the have no doubt <mask>.",
+      "neg": "<mask> we have doubt <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we are pleased <mask>.",
+      "neg": "<mask> we are not pleased <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we feel good about <mask>.",
+      "neg": "<mask> we feel bad about <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> the company feels good about <mask>.",
+      "neg": "<mask> the company feels bad about <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we feel good <mask>.",
+      "neg": "<mask> we feel bad <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we are optimistic about <mask>.",
+      "neg": "<mask> we are not optimistic about <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we are optimistic <mask>.",
+      "neg": "<mask> we are not optimistic <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we are optimistic <mask>.",
+      "neg": "<mask> we are pessimistic <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> the company is optimistic <mask>.",
+      "neg": "<mask> the company is pessimistic <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we're optimistic.",
+      "neg": "<mask> we're pessimistic."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we feel encouraged by <mask>.",
+      "neg": "<mask> we feel discouraged by <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> the company feels encouraged by <mask>.",
+      "neg": "<mask> the company feels discouraged by <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we are comfortable with <mask>.",
+      "neg": "<mask> we're uncomfortable with <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we are comfortable with <mask>.",
+      "neg": "<mask> we are uncomfortable with <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> the outlook is positive <mask>.",
+      "neg": "<mask> the outlook is negative <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> the outlook is good <mask>.",
+      "neg": "<mask> the outlook is bad <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> our outlook has improved <mask>.",
+      "neg": "<mask> our outlook has deteriorated <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we are convinced about <mask>.",
+      "neg": "<mask> we lack conviction in <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we are convinced about <mask>.",
+      "neg": "<mask> we are not convinced about <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we are convinced <mask>.",
+      "neg": "<mask> we are not convinced <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we maintain a positive view of <mask>.",
+      "neg": "<mask> we maintain a negative view of <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> there is excitement about <mask>.",
+      "neg": "<mask> there is a lack of excitement <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> we are excited about <mask>.",
+      "neg": "<mask> we are unexcited about <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> the company is confident about <mask>.",
+      "neg": "<mask> the company is not confident about <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> the company is comfortable with <mask>.",
+      "neg": "<mask> the company is uncomfortable with <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> the company maintains a positive view of <mask>.",
+      "neg": "<mask> the company maintains a negative view of <mask>."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> the company's <mask> is fantastic.",
+      "neg": "<mask> the company's <mask> is worrying."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> our <mask> is strong.",
+      "neg": "<mask> our <mask> is weak."
+    },
+    {
+      "cat": "Tone",
+      "pos": "<mask> our <mask> is resilient.",
+      "neg": "<mask> our <mask> is fragile."
+    }
+  ],
+  "n_pairs": 64,
+  "emb_dim": 1024,
+  "timestamp": "2026-05-13T11:07:31.223210+00:00"
+}

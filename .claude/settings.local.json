@@ -1,7 +1,10 @@
 {
   "permissions": {
     "allow": [
-      "Bash(xargs grep -l \"rpy2\\\\|importr\\\\|from rpy2\")"
+      "Bash(xargs grep -l \"rpy2\\\\|importr\\\\|from rpy2\")",
+      "Bash(Get-ChildItem -Path 'c:\\\\Users\\\\MRecc\\\\Sciebo\\\\P_EPO_Scoring\\\\eposcoring' -Recurse -Include *.ipynb)",
+      "Bash(Select-Object -ExpandProperty FullName)",
+      "Bash(grep -E \"^[^ ].*:$|\\\\.py|\\\\.ipynb\")"
     ]
   }
 }

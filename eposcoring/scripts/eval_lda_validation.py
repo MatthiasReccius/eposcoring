@@ -75,41 +75,74 @@ def _resolve_cat_columns(df, polar_cats):
     return cat_to_col
 
 
-def _build_eval_table(df, polar_cats, include_branch: bool = False):
+def _build_eval_table(df, polar_cats, main_cat="Substance", include_sentiment: bool = False):
     """Melt the CSV into one row per eval point.
 
-    Returns a DataFrame with columns:
-        id, sentence, true_cat, row_idx
-    and optionally branch ('pos'|'neg') when include_branch=True.
-    row_idx is the original DataFrame row index (used to index back
-    into the embedding matrix).
+    Returns a DataFrame with columns: id, sentence, true_cat, row_idx
+    and optionally branch ('pos'|'neg') when include_sentiment=True.
+    row_idx is 0-based (Python/numpy convention).
+
+    main_cat takes priority: when its value is non-neutral (0 or 1) that
+    category becomes the eval point.  Only when main_cat == 2 does the
+    function fall back to the second category; if that is also 2 the row
+    is skipped entirely.
     """
+    if main_cat not in polar_cats:
+        raise ValueError(
+            f"main_cat '{main_cat}' not found in polar_cats {list(polar_cats)}."
+        )
+    second_cat = next(c for c in polar_cats if c != main_cat)
     cat_to_col = _resolve_cat_columns(df, polar_cats)
 
     rows = []
     for row_idx, row in df.iterrows():
-        for cat in polar_cats:
-            val = row[cat_to_col[cat]]
-            if pd.isna(val) or int(val) == 2:
+        main_val = row[cat_to_col[main_cat]]
+        if pd.isna(main_val) or int(main_val) == 2:
+            sec_val = row[cat_to_col[second_cat]]
+            if pd.isna(sec_val) or int(sec_val) == 2:
                 continue
-            v = int(val)
-            if v not in (0, 1):
-                raise ValueError(
-                    f"Unexpected value {val!r} in column '{cat_to_col[cat]}' "
-                    f"at row {row_idx}. Expected 0, 1, or 2."
-                )
-            row_dict = {
-                "id":       row.get( "id", row_idx),
-                "sentence": row["sentence"],
-                "true_cat": cat,
-                "row_idx":  row_idx,
-            }
-            if include_branch:
-                row_dict["branch"] = "pos" if v == 1 else "neg"
-            rows.append(row_dict)
-            break   # main-cat takes priority; do not also append for nuisance
+            v, chosen_cat = int(sec_val), second_cat
+        else:
+            v, chosen_cat = int(main_val), main_cat
+
+        if v not in (0, 1):
+            raise ValueError(
+                f"Unexpected value {v!r} in column '{cat_to_col[chosen_cat]}' "
+                f"at row {row_idx}. Expected 0, 1, or 2."
+            )
+        row_dict = {
+            "id":       row.get("id", row_idx),
+            "sentence": row["sentence"],
+            "true_cat": chosen_cat,
+            "row_idx":  row_idx,
+        }
+        if include_sentiment:
+            row_dict["branch"] = "pos" if v == 1 else "neg"
+        rows.append(row_dict)
 
     return pd.DataFrame(rows)
+
+
+def export_eval_table(csv_path, polar_cats, save_path):
+    """Build the eval table from a validation CSV and save it to a CSV file.
+
+    Args:
+        csv_path:   Path to the raw validation CSV.
+        polar_cats: List of two category names.
+        save_path:  Destination path for the exported eval_tbl CSV.
+
+    Returns:
+        The eval_tbl DataFrame.
+    """
+    df = pd.read_csv(csv_path)
+    eval_tbl = _build_eval_table(df, polar_cats, include_sentiment=True)
+    if eval_tbl.empty:
+        raise ValueError("No eval points found — every row was neutral on both categories.")
+    export_tbl = eval_tbl.copy()
+    export_tbl["row_idx"] = export_tbl["row_idx"] + 1  # convert to 1-based for R
+    export_tbl.to_csv(save_path, index=False)
+    print(f"Exported eval_tbl ({len(export_tbl)} rows) to {save_path}")
+    return eval_tbl
 
 
 def eval_oos_local(epo_dim, epo_space, csv_path):
@@ -139,7 +172,7 @@ def eval_oos_local(epo_dim, epo_space, csv_path):
         )
 
     df = pd.read_csv(csv_path)
-    eval_tbl = _build_eval_table(df, polar_cats, include_branch=True)
+    eval_tbl = _build_eval_table(df, polar_cats, include_sentiment=True)
     if eval_tbl.empty:
         raise ValueError("No eval points found — every row was neutral on both categories.")
 
