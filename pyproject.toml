@@ -12,6 +12,7 @@ dependencies = [
     "pandas>=3.0.1",
     "pyprojroot>=0.3.0",
     "python-dotenv>=1.2.2",
+    "rpy2>=3.6.7",
     "scikit-learn>=1.8.0",
     "sentencepiece>=0.2.1",
     "tqdm>=4.67.3",

@@ -16,6 +16,7 @@ truncation and classifier refit vary across iterations.
 """
 
 from itertools import combinations
+import os
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -249,6 +250,7 @@ def fit_full_space_cv(
     n_outer_splits: int = 5,
     max_pls_components: int = None,
     classifier: str = "plsda",
+    class_ratio: tuple = (1, 1),
 ) -> dict:
     """PLS-DA on pole-differential projections with nested CV.
 
@@ -271,32 +273,62 @@ def fit_full_space_cv(
         n_cv_splits:          Inner CV folds for K-selection (default 5).
         n_outer_splits:       Outer CV folds for the nested estimate (default 5).
         max_pls_components:   Upper bound on K candidates (defaults to n_pairs).
-        classifier:           'plsda'      — threshold PLS Y-hat at 0.5;
+        classifier:           'plsda'      — mixOmics::plsda (centroid-distance prediction);
+                              'splsda'     — mixOmics::splsda (sparse; tunes ncomp + keepX);
                               'lda'        — LDA on PLS X-scores (Ledoit-Wolf shrinkage);
                               'qda'        — QDA on PLS X-scores;
                               'lda_direct' — LDA fitted directly on X (no PLS);
                               'qda_direct' — QDA fitted directly on X (no PLS).
                               Default: 'plsda'.
+        class_ratio:          Minority-to-majority target ratio for duplication-based
+                              oversampling applied only to training partitions.
+                              (1, 1) = balance to 1:1 (default); (1, 2) = 1:2;
+                              None = skip oversampling entirely.
 
     Returns:
         dict with keys:
-            pls               — fitted PLSRegression (K*, all data).
-            classifier        — fitted LDA, or None when classifier='plsda'.
+            pls               — fitted mixOmics R object (plsda/splsda) or PLSRegression.
+            classifier        — fitted LDA/QDA, or None for plsda/splsda.
             diff_matrix       — (n_pairs × emb_dim) pole differential matrix.
             best_k            — K* from single CV on all data.
+            best_dist         — best distance metric from perf() (plsda/splsda), or None.
+            best_keepX        — list of keepX per component (splsda only), or None.
+            var_importance    — {comp_name: [feature_indices]} (splsda only), or None.
+            perf_data         — dict with error/SD arrays and the perf() plot (plsda/splsda).
             pair_indices      — {cat: [all indices]} (no pairs dropped).
             single_cv_results — DataFrame: K, mean_balanced_acc, std_balanced_acc
-                                (single CV on all data used to select best_k).
+                                (single CV; empty DataFrame for splsda).
             nested_cv_results — DataFrame: outer_fold, best_k, balanced_acc
                                 (one row per outer fold; honest generalisation).
             nested_mean       — mean balanced_acc across outer folds.
             nested_std        — std  balanced_acc across outer folds (ddof=1).
             label_map         — {polar_cat_name: int_label}.
     """
-    if classifier not in ("plsda", "lda", "qda", "lda_direct", "qda_direct"):
-        raise ValueError(f"classifier must be 'plsda', 'lda', 'qda', 'lda_direct', or 'qda_direct'; got {classifier!r}")
+    if classifier not in ("plsda", "splsda", "lda", "qda", "lda_direct", "qda_direct"):
+        raise ValueError(f"classifier must be 'plsda', 'splsda', 'lda', 'qda', 'lda_direct', or 'qda_direct'; got {classifier!r}")
 
-    polar_cats = list(epo_dim.polar_cats)
+    if classifier in ("plsda", "splsda"):
+        os.environ['PATH'] = r'C:\Program Files\R\R-4.6.0\bin\x64' + os.pathsep + os.environ['PATH']
+        import rpy2.robjects as ro
+        from rpy2.robjects import numpy2ri
+        from rpy2.robjects.conversion import localconverter, get_conversion
+        from rpy2.robjects.packages import importr
+        from rpy2.robjects import pandas2ri
+        converter = ro.default_converter + numpy2ri.converter + pandas2ri.converter
+        mixomics  = importr('mixOmics')
+        predict_r = ro.r['predict']
+
+    def _np_to_r_matrix(X):
+        """Convert numpy → R matrix with consistent column names V1...Vp."""
+        n, p = X.shape
+        col_names = ro.StrVector([f"V{i+1}" for i in range(p)])
+        data_r    = ro.FloatVector(X.T.flatten())          # column-major for R
+        X_r       = ro.r['matrix'](data_r, nrow=n, ncol=p)
+        X_r       = ro.r['colnames<-'](X_r, col_names)    # returns new object with names set
+        return X_r
+
+
+    polar_cats = list(epo_dim.polar_cats) 
     if len(polar_cats) != 2:
         raise ValueError(f"fit_full_space_cv expects exactly 2 polar_cats; got {polar_cats}")
 
@@ -326,15 +358,32 @@ def fit_full_space_cv(
     X = sent_embs_all[row_indices] @ diff_matrix.T  # (n_eval, n_pairs)
     X = X / np.linalg.norm(X, axis=1, keepdims=True)
 
-    label_map = {polar_cats[0]: 0, polar_cats[1]: 1}
+    label_map     = {polar_cats[0]: 0, polar_cats[1]: 1}
+    inv_label_map = {0: polar_cats[0], 1: polar_cats[1]}
     y = np.array([label_map[cat] for cat in eval_tbl["true_cat"].values])
 
     # ── shared helpers ────────────────────────────────────────────────────
 
     _direct = classifier in ("lda_direct", "qda_direct")
 
-    def _fit(X_tr, y_tr, K):
-        """Fit PLS (+ optional LDA/QDA) or direct LDA/QDA on (X_tr, y_tr)."""
+    def _oversample(X, y):
+        """Duplicate minority samples to approach class_ratio. Returns (X_os, y_os)."""
+        if class_ratio is None:
+            return X, y
+        classes, counts = np.unique(y, return_counts=True)
+        min_idx   = int(np.argmin(counts))
+        maj_count = int(counts[1 - min_idx])
+        n_target  = int(round(maj_count * class_ratio[0] / class_ratio[1]))
+        n_have    = int(counts[min_idx])
+        if n_target <= n_have:
+            return X, y
+        mask = y == classes[min_idx]
+        rng  = np.random.default_rng(seed=0)
+        idx  = rng.choice(n_have, size=n_target - n_have, replace=True)
+        return np.vstack([X, X[mask][idx]]), np.concatenate([y, y[mask][idx]])
+
+    def _fit(X_tr, y_tr, K, keepX=None):
+        """Fit mixOmics plsda/splsda, sklearn PLS+LDA/QDA, or direct LDA/QDA."""
         if _direct:
             disc = (
                 LinearDiscriminantAnalysis(solver="eigen", priors=clf_priors, shrinkage="auto")
@@ -343,29 +392,93 @@ def fit_full_space_cv(
             )
             disc.fit(X_tr, y_tr)
             return None, disc
+
+        if classifier in ("plsda", "splsda"):
+            y_labels = [inv_label_map[int(i)] for i in y_tr]
+
+            X_r = _np_to_r_matrix(X_tr)
+            y_r = ro.FactorVector(y_labels)
+
+            with localconverter(ro.default_converter):
+                if classifier == "splsda":
+                    if keepX is None:
+                        raise ValueError(
+                            "splsda requires keepX (one int per component). "
+                            "Did you forget to run _tune_splsda first?"
+                        )
+                    if len(keepX) != K:
+                        raise ValueError(
+                            f"keepX length ({len(keepX)}) must equal ncomp K ({K})."
+                        )
+                    model = mixomics.splsda(X_r, y_r,
+                                            ncomp=ro.IntVector([K]),
+                                            keepX=ro.IntVector(keepX))
+                else:
+                    model = mixomics.plsda(X_r, y_r, ncomp=ro.IntVector([K]))
+            return model, None
+        
+        # sklearn PLS + LDA/QDA (unchanged)
         pls = PLSRegression(n_components=K)
-        if classifier == "plsda":
-            pls.fit(X_tr, y_tr.reshape(-1, 1))
-            return pls, None
         X_pls = pls.fit_transform(X_tr, y_tr.reshape(-1, 1))[0]
         disc = (
             LinearDiscriminantAnalysis(solver="eigen", priors=clf_priors, shrinkage="auto")
             if classifier == "lda"
-            else QuadraticDiscriminantAnalysis(solver="eigen",priors=clf_priors,shrinkage="auto")
+            else QuadraticDiscriminantAnalysis(solver="eigen", priors=clf_priors, shrinkage="auto")
         )
         disc.fit(X_pls, y_tr)
         return pls, disc
 
-    def _predict(pls, disc, X_te):
-        """Predict class labels for X_te using the fitted model."""
-        if classifier == "plsda":
-            return (pls.predict(X_te).flatten() >= 0.5).astype(int)
+    def _predict(pls, disc, X_te, dist="max.dist"):
+        if classifier in ("plsda", "splsda"):
+            n_test = X_te.shape[0]
+            X_te_r = _np_to_r_matrix(X_te)
+
+            with localconverter(ro.default_converter):
+                pred_r    = predict_r(pls, newdata=X_te_r)
+                classes_r = pred_r.rx2('class').rx2(dist)
+                ncomp     = int(ro.r.ncol(classes_r)[0])
+                chars_2d  = np.array(list(classes_r)).reshape(ncomp, n_test).T
+
+            pred_lbl = chars_2d[:, -1]
+            return np.array([label_map[l] for l in pred_lbl], dtype=int)
+
         if _direct:
             return disc.predict(X_te)
         return disc.predict(pls.transform(X_te))
+    
+    def _tune_splsda(X_tr_os, y_tr_os, max_k):
+        y_labels = [inv_label_map[int(i)] for i in y_tr_os]
+        n_feat   = X_tr_os.shape[1]
 
+        X_r = _np_to_r_matrix(X_tr_os)
+        y_r = ro.FactorVector(y_labels)
+
+        # Candidate sparsity levels per component
+        test_keepX = ro.IntVector([k for k in (1, 2, 5, 10, 20, 40, n_feat) if k <= n_feat])
+
+        with localconverter(ro.default_converter):
+            tune_res = mixomics.tune_splsda(
+                X_r, y_r,
+                ncomp        = ro.IntVector([max_k]),
+                validation   = ro.StrVector(["Mfold"]),
+                folds        = ro.IntVector([n_cv_splits]),
+                nrepeat      = ro.IntVector([10]),
+                measure      = ro.StrVector(["BER"]),
+                dist         = ro.StrVector(["max.dist"]),
+                progressBar  = ro.BoolVector([False]),
+                **{"test.keepX": test_keepX},
+            )
+            best_ncomp = int(tune_res.rx2('choice.ncomp')[0])
+            best_keepX = [int(x) for x in tune_res.rx2('choice.keepX')]
+
+        return best_ncomp, best_keepX
+    
     def _inner_cv(X_tr, y_tr, skf_inner):
-        """Run K-selection CV on (X_tr, y_tr); return (best_k, cv_table)."""
+        """Run K-selection CV on (X_tr, y_tr); return (best_k, cv_table).
+
+        Oversampling is applied to each training fold internally; validation
+        folds are always the unmodified original data.
+        """
         # Direct classifiers ignore K; a single dummy pass suffices.
         _max_k = 1 if _direct else min(n_pairs, len(y_tr) - 1)
         if not _direct and max_pls_components is not None:
@@ -375,10 +488,15 @@ def fit_full_space_cv(
             scores = []
             for ti, vi in skf_inner.split(X_tr, y_tr):
                 try:
-                    p, l = _fit(X_tr[ti], y_tr[ti], K)
+                    X_ti_os, y_ti_os = _oversample(X_tr[ti], y_tr[ti])  # train only
+                    p, l = _fit(X_ti_os, y_ti_os, K)
                     scores.append(_balanced_acc(y_tr[vi], _predict(p, l, X_tr[vi])))
-                except Exception:
+                except Exception as e:
+                    import traceback
+                    print(f"  fold failure at K={K}: {type(e).__name__}: {e}")
+                    traceback.print_exc()
                     scores.append(float("nan"))
+
             rows.append({"K": K,
                          "mean_balanced_acc": float(np.nanmean(scores)),
                          "std_balanced_acc":  float(np.nanstd(scores))})
@@ -393,8 +511,17 @@ def fit_full_space_cv(
     print(f"Nested CV ({n_outer_splits} outer × {n_cv_splits} inner folds)…")
     outer_rows = []
     for fold, (outer_tr, outer_te) in enumerate(outer_skf.split(X, y), start=1):
-        k_f, _ = _inner_cv(X[outer_tr], y[outer_tr], inner_skf)
-        pls_f, lda_f = _fit(X[outer_tr], y[outer_tr], k_f)
+        if classifier == "splsda":
+            _max_k_tr = min(n_pairs, len(outer_tr) - 1)
+            if max_pls_components is not None:
+                _max_k_tr = min(_max_k_tr, max_pls_components)
+            X_os, y_os   = _oversample(X[outer_tr], y[outer_tr])
+            k_f, kX_f    = _tune_splsda(X_os, y_os, _max_k_tr)
+            pls_f, lda_f = _fit(X_os, y_os, k_f, keepX=kX_f)
+        else:
+            k_f, _       = _inner_cv(X[outer_tr], y[outer_tr], inner_skf)
+            X_os, y_os   = _oversample(X[outer_tr], y[outer_tr])
+            pls_f, lda_f = _fit(X_os, y_os, k_f)
         score_f = _balanced_acc(y[outer_te], _predict(pls_f, lda_f, X[outer_te]))
         print(f"  outer fold {fold}: K*={k_f}  balanced_acc={score_f:.3f}")
         outer_rows.append({"outer_fold": fold, "best_k": k_f, "balanced_acc": score_f})
@@ -405,27 +532,135 @@ def fit_full_space_cv(
     print(f"  nested CV estimate: {nested_mean:.3f} ± {nested_std:.3f}  "
           f"(K* per fold: {list(nested_df['best_k'])})")
 
-    # ── single CV on all data → K* for the deployable model ──────────────
-    full_skf = StratifiedKFold(n_splits=n_cv_splits, shuffle=True, random_state=42)
-    print(f"\nSingle CV on all {len(y)} points to select final K…")
-    best_k, single_cv_df = _inner_cv(X, y, full_skf)
-    for _, row in single_cv_df.iterrows():
-        print(f"  K={int(row['K']):2d}  balanced_acc={row['mean_balanced_acc']:.3f}"
-              f" ± {row['std_balanced_acc']:.3f}")
-    print(f"  -> best K={best_k}  "
-          f"balanced_acc={single_cv_df.loc[single_cv_df['K']==best_k, 'mean_balanced_acc'].iloc[0]:.3f}")
+    # ── single CV on all data → K* / keepX* for the deployable model ─────
+    full_skf   = StratifiedKFold(n_splits=n_cv_splits, shuffle=True, random_state=42)
+    best_keepX = None
 
-    # ── fit final deployable model on all data ────────────────────────────
+    if classifier == "splsda":
+        _max_k_all = min(n_pairs, len(y) - 1)
+        if max_pls_components is not None:
+            _max_k_all = min(_max_k_all, max_pls_components)
+        print(f"\nSingle tune.splsda() on all {len(y)} points to select final K and keepX…")
+        X_os_all, y_os_all    = _oversample(X, y)
+        best_k, best_keepX    = _tune_splsda(X_os_all, y_os_all, _max_k_all)
+        single_cv_df          = pd.DataFrame()   # tune.splsda handles its own CV
+        print(f"  -> best K={best_k}  keepX={best_keepX}")
+    else:
+        print(f"\nSingle CV on all {len(y)} points to select final K…")
+        best_k, single_cv_df = _inner_cv(X, y, full_skf)
+        for _, row in single_cv_df.iterrows():
+            print(f"  K={int(row['K']):2d}  balanced_acc={row['mean_balanced_acc']:.3f}"
+                  f" ± {row['std_balanced_acc']:.3f}")
+        print(f"  -> best K={best_k}  "
+              f"balanced_acc={single_cv_df.loc[single_cv_df['K']==best_k, 'mean_balanced_acc'].iloc[0]:.3f}")
+
+    # ── fit final deployable model on all (oversampled) data ─────────────
     print(f"\nFitting final model (K={best_k}, classifier={classifier!r}) on {len(y)} points…")
-    pls_final, clf_final = _fit(X, y, best_k)
+    X_os_final, y_os_final = _oversample(X, y)
+    pls_final, clf_final   = _fit(X_os_final, y_os_final, best_k, keepX=best_keepX)
 
     pair_indices = {polar_cats[c]: list(range(len(polar_pairs_orig[c]))) for c in (0, 1)}
 
+    # ── perf() for plsda / splsda: select best distance metric ───────────
+    best_dist  = None
+    perf_data  = None
+    n_metrics  = 3
+    dist_names = ['max.dist', 'centroids.dist', 'mahalanobis.dist']
+
+    if classifier in ("plsda", "splsda"):
+        with localconverter(ro.default_converter):
+            perf_result = mixomics.perf(
+                pls_final,
+                validation  = ro.StrVector(["Mfold"]),
+                folds       = ro.IntVector([n_cv_splits]),
+                nrepeat     = ro.IntVector([10]),
+                progressBar = ro.BoolVector([False]),
+            )
+            error_overall_r   = perf_result.rx2('error.rate').rx2('overall')
+            error_ber_r       = perf_result.rx2('error.rate').rx2('BER')
+            sd_overall_r      = perf_result.rx2('error.rate.sd').rx2('overall')
+            sd_ber_r          = perf_result.rx2('error.rate.sd').rx2('BER')
+            perf_complete     = perf_result
+
+        # numpy conversion needs converter active
+        with localconverter(converter):
+            error_overall = np.array(error_overall_r)
+            error_ber     = np.array(error_ber_r)
+            sd_overall    = np.array(sd_overall_r)
+            sd_ber        = np.array(sd_ber_r)
+
+        # Shape assertion: (ncomp × n_metrics) R matrix → n_metrics * ncomp flat elements
+        for arr_name, arr in [('error.overall', error_overall), ('error.BER', error_ber),
+                               ('sd.overall', sd_overall), ('sd.BER', sd_ber)]:
+            assert arr.size == best_k * n_metrics, (
+                f"perf() shape mismatch for '{arr_name}': "
+                f"expected {best_k * n_metrics} ({best_k}×{n_metrics}), got {arr.size}. "
+                f"Check column-major reshape assumptions."
+            )
+
+        # Column-major R matrix (ncomp × 3): reshape as (3, ncomp) then transpose → (ncomp, 3)
+        error_2d_overall = error_overall.reshape(n_metrics, best_k).T
+        error_2d_ber     = error_ber.reshape(n_metrics, best_k).T
+        sd_2d_overall    = sd_overall.reshape(n_metrics, best_k).T
+        sd_2d_ber        = sd_ber.reshape(n_metrics, best_k).T
+
+        best_row, best_col = np.unravel_index(np.argmin(error_2d_overall), error_2d_overall.shape)
+        best_dist = dist_names[best_col]
+        print(f"  perf(): best distance={best_dist!r}  at ncomp={best_row + 1}  "
+              f"error={error_2d_overall[best_row, best_col]:.3f}")
+
+        comps  = np.arange(1, best_k + 1)
+        colors = ['tab:blue', 'tab:orange', 'tab:green']
+        fig, ax = plt.subplots(figsize=(9, 5))
+        for j, (dist, color) in enumerate(zip(dist_names, colors)):
+            ax.errorbar(comps, error_2d_overall[:, j], yerr=sd_2d_overall[:, j],
+                        label=f'{dist} (overall)', color=color,
+                        linestyle='-', marker='o', capsize=3)
+            ax.errorbar(comps, error_2d_ber[:, j], yerr=sd_2d_ber[:, j],
+                        label=f'{dist} (BER)', color=color,
+                        linestyle='--', marker='s', capsize=3)
+        ax.set_xlabel('Number of components')
+        ax.set_ylabel('Error rate')
+        ax.set_title(f'mixOmics perf() — {classifier}')
+        ax.legend(fontsize=8, framealpha=0.5)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        plt.tight_layout()
+        plt.show()
+
+        perf_data = {
+            "error_overall": error_2d_overall,
+            "error_ber":     error_2d_ber,
+            "sd_overall":    sd_2d_overall,
+            "sd_ber":        sd_2d_ber,
+            "dist_names":    dist_names,
+            "best_dist":     best_dist,
+        }
+
+    # ── variable importance for splsda (non-zero loadings per component) ──
+    var_importance = None
+    if classifier == "splsda":
+        with localconverter(ro.default_converter):
+            loadings_r = pls_final.rx2('loadings').rx2('X')
+
+        with localconverter(converter):
+            loadings_np = np.array(loadings_r)
+            
+        var_importance = {
+            f"comp{c + 1}": list(np.where(loadings_np[:, c] != 0)[0])
+            for c in range(best_k)
+        }
+
     return {
         "pls":               pls_final,
+        "perf_complete":     perf_complete,   
         "classifier":        clf_final,
         "diff_matrix":       diff_matrix,
         "best_k":            best_k,
+        "best_dist":         best_dist,
+        "best_keepX":        best_keepX,
+        "var_importance":    var_importance,
+        "perf_data":         perf_data,
         "pair_indices":      pair_indices,
         "single_cv_results": single_cv_df,
         "nested_cv_results": nested_df,

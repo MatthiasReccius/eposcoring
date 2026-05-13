@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(xargs grep -l \"rpy2\\\\|importr\\\\|from rpy2\")"
+    ]
+  }
+}
