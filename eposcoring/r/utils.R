@@ -88,13 +88,20 @@ oversample_minority <- function(X, y, class_ratio, seed = 0L) {
   mask      <- y == min_class
   extra_idx <- sample(which(mask), size = class_target - min_have, replace = TRUE)
   
-  # cat(sprintf(
-  #   paste0(
-  #     "Oversampling summary: \nTotal samples=%d\n",
-  #     "Majority count=%d\nMinority count before oversampling=%d\n",
-  #     "Minority n-oversampled=%d\nTotal samples after oversampling=%d\n"), 
-  #   length(y),maj_count,min_have,length(y[extra_idx]),length(c(y, y[extra_idx]))
-  # ))
+  cat(sprintf(
+    paste0(
+      # "Oversampling summary: \nTotal samples=%d\n",
+      # "Majority count=%d\n",
+      "Minority count before oversampling=%d\n",
+      "Minority n-oversampled=%d\n",
+      "Total samples after oversampling=%d"
+      ), 
+    # length(y),
+    # maj_count,
+    min_have,
+    length(y[extra_idx]),
+    length(c(y, y[extra_idx]))
+  ))
 
   list(
     X = rbind(X, X[extra_idx, , drop = FALSE]),

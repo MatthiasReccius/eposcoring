@@ -167,12 +167,13 @@ run_plsda_cv <- function(
 
 
   # ---- 9. Tune splsda (replaces inner CV for splsda) ----------------------
-  .tune_splsda <- function(X_tr, y_tr) {
+  .tune_splsda <- function(X_tr, y_tr, seed) {
     max_k      <- 5L
     p          <- ncol(X_tr)
     # test_keepX <- unique(as.integer(seq(5L, p, length.out = 10L)))
     test_keepX <- as.integer(seq(1L, 5))
     y_fac <- factor(as.character(y_tr), levels = polar_cats)
+    set.seed(seed)
     tune_res <- tune.splsda(
       X_tr, y_fac,
       ncomp       = max_k,
@@ -182,7 +183,9 @@ run_plsda_cv <- function(
       nrepeat     = 10L,
       measure     = "BER",
       dist        = "max.dist",
-      progressBar = FALSE
+      progressBar = FALSE,
+      seed        = seed,
+      BPPARAM     = BiocParallel::SerialParam(RNGseed = seed)
     )
     # mixOmics >= 6.24 returns choice.ncomp as list(ncomp=, stable=)
     raw_ncomp  <- tune_res$choice.ncomp
@@ -208,7 +211,7 @@ run_plsda_cv <- function(
     message(sprintf("  Outer fold %d: oversampled training data to %d samples", fold_i, nrow(X_os)))
 
     if (classifier == "splsda") {
-      tuned   <- .tune_splsda(X_os, y_os)
+      tuned   <- .tune_splsda(X_os, y_os, seed)
       k_f     <- tuned$k_star
       keepX_f <- tuned$keepX
       # message(sprintf("  Outer fold %d: completed tuning for splsda with K=%d and keepX=%d",
@@ -230,7 +233,7 @@ run_plsda_cv <- function(
     # message(sprintf("  Outer fold %d: predicted test labels with K=%d", fold_i, k_f))
     score_f <- balanced_accuracy(as.character(y_test), prd_f)
 
-    cat(sprintf("  outer fold %d: K*=%d  balanced_acc=%.3f\n", fold_i, k_f, score_f))
+    cat(sprintf("  outer fold %d: K*=%d  balanced_acc=%.3f\n\n\n", fold_i, k_f, score_f))
     data.frame(outer_fold = fold_i, best_k = k_f, balanced_acc = score_f)
   })
 
@@ -245,7 +248,7 @@ run_plsda_cv <- function(
   X_all  <- os_all$X;  y_all <- factor(os_all$y, levels = polar_cats)
 
   if (classifier == "splsda") {
-    tuned_all  <- .tune_splsda(X_all, y_all)
+    tuned_all  <- .tune_splsda(X_all, y_all, seed)
     best_k     <- tuned_all$k_star
     best_keepX <- tuned_all$keepX
     tune_res   <- tuned_all$tune_res
@@ -261,6 +264,8 @@ run_plsda_cv <- function(
 
   final_model <- .fit_model(X_all, y_all, plot_k,
                              keepX = if (classifier == "splsda") diag_keepX else NULL)
+  perf_final  <- perf(final_model, validation = "Mfold", folds = n_cv_splits, nrepeat = 10L,
+                     dist = "max.dist", progressBar = FALSE, seed = seed, n_repeats = 10L)
   cat(sprintf("[run_plsda_cv] final model: K*=%d  plot_k=%d  classifier=%s\n",
               best_k, plot_k, classifier))
 
@@ -399,11 +404,12 @@ run_plsda_cv <- function(
 
   list(
     model          = final_model,
+    perf_final     = perf_final,
     best_k         = best_k,
     tune_res       = if (classifier == "splsda") tune_res else NULL,
     best_dist      = best_dist,
     best_keepX     = best_keepX,
-    perf_data      = perf_data,
+    perf_outer_cv  = perf_data,
     nested_cv      = nested_df,
     nested_mean    = nested_mean,
     nested_std     = nested_std,
