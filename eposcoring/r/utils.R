@@ -63,29 +63,38 @@ make_label_map <- function(polar_cats) {
 # ---------------------------------------------------------------------------
 # oversample_minority
 #   Duplication-based oversampling targeting class_ratio (minority:majority).
-#   class_ratio = NULL → no-op.
 #   Returns list(X, y).
 # ---------------------------------------------------------------------------
 oversample_minority <- function(X, y, class_ratio, seed = 0L) {
+
   if (is.null(class_ratio)) return(list(X = X, y = y))
   stopifnot(length(class_ratio) == 2L, class_ratio[2L] > 0L)
 
-  tbl     <- table(y)
-  classes <- names(tbl)
-  counts  <- as.integer(tbl)
-  min_idx <- which.min(counts)
-  maj_idx <- 3L - min_idx   # the other class (only 2 classes assumed)
+  # Tabulate class counts in y
+  tbl          <- table(y)
+  # Identify minority and majority classes; assuming 2 classes
+  classes      <- names(tbl)
+  counts       <- as.integer(tbl)
+  min_idx      <- which.min(counts)
+  maj_idx      <- 3L - min_idx # Trick for switching between indices 1 and 2
+  maj_count    <- counts[maj_idx]
+  class_target <- round(maj_count * class_ratio[1L] / class_ratio[2L])
+  min_have     <- counts[min_idx]
 
-  maj_count <- counts[maj_idx]
-  n_target  <- round(maj_count * class_ratio[1L] / class_ratio[2L])
-  n_have    <- counts[min_idx]
-
-  if (n_target <= n_have) return(list(X = X, y = y))
+  if (class_target <= min_have) return(list(X = X, y = y))
 
   set.seed(seed)
   min_class <- classes[min_idx]
   mask      <- y == min_class
-  extra_idx <- sample(which(mask), size = n_target - n_have, replace = TRUE)
+  extra_idx <- sample(which(mask), size = class_target - min_have, replace = TRUE)
+  
+  # cat(sprintf(
+  #   paste0(
+  #     "Oversampling summary: \nTotal samples=%d\n",
+  #     "Majority count=%d\nMinority count before oversampling=%d\n",
+  #     "Minority n-oversampled=%d\nTotal samples after oversampling=%d\n"), 
+  #   length(y),maj_count,min_have,length(y[extra_idx]),length(c(y, y[extra_idx]))
+  # ))
 
   list(
     X = rbind(X, X[extra_idx, , drop = FALSE]),

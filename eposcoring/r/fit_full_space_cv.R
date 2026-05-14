@@ -43,11 +43,11 @@ run_plsda_cv <- function(
   cv_npy_path,
   eval_tbl_path,
   polar_cats,
+  classifier,
   n_cv_splits        = 3L,
   n_outer_splits     = 5L,
   max_pls_components = NULL,
-  classifier         = "plsda",
-  class_ratio        = c(1, 1),
+  class_ratio_train  = c(1, 1),
   seed               = 20L
 ) {
   if (!classifier %in% c("plsda", "splsda"))
@@ -83,8 +83,8 @@ run_plsda_cv <- function(
   #   sentences from cv_embs, and true_cat supplies the binary y labels.
   label_map <- make_label_map(polar_cats)   # polar_cats[1] → 0L, [2] → 1L
   eval_tbl  <- read.csv(eval_tbl_path, stringsAsFactors = FALSE)
-  message(sprintf("[debug] eval_tbl nrow=%d  unique true_cat: %s",
-                  nrow(eval_tbl), paste(unique(eval_tbl$true_cat), collapse = ",")))
+  # message(sprintf("[debug] eval_tbl nrow=%d  unique true_cat: %s",
+  #                 nrow(eval_tbl), paste(unique(eval_tbl$true_cat), collapse = ",")))
 
   cv_subset <- cv_embs[eval_tbl$row_idx, , drop = FALSE]           # (n_eval, emb_dim)
   X_cv      <- cv_subset %*% t(diff_mat)                           # (n_eval, n_pairs)
@@ -93,9 +93,9 @@ run_plsda_cv <- function(
   y_cv      <- factor(eval_tbl$true_cat, levels = polar_cats)
 
 
-  # ---- 4. Helper: .oversample (closes over class_ratio + seed) -------------
+  # ---- 4. Helper: .oversample (closes over class_ratio_train + seed) -------------
   .oversample <- function(X, y) {
-    oversample_minority(X, as.character(y), class_ratio = class_ratio, seed = seed)
+    oversample_minority(X, as.character(y), class_ratio = class_ratio_train, seed = seed)
   }
 
 
@@ -110,9 +110,9 @@ run_plsda_cv <- function(
   # ---- 6. Helper: fit plsda / splsda ---------------------------------------
   .fit_model <- function(X_tr, y_tr, K, keepX = NULL) {
     y_fac <- factor(as.character(y_tr), levels = polar_cats)
-    cat(sprintf("  [.fit_model] K=%d  dim(X_tr)=%dx%d  colnames(X_tr)[1:3]=%s\n",
-                K, nrow(X_tr), ncol(X_tr),
-                paste(head(colnames(X_tr), 3), collapse = ",")))
+    # cat(sprintf("  [.fit_model] K=%d  dim(X_tr)=%dx%d  colnames(X_tr)[1:3]=%s\n",
+    #             K, nrow(X_tr), ncol(X_tr),
+    #             paste(head(colnames(X_tr), 3), collapse = ",")))
     if (classifier == "splsda") {
       splsda(X_tr, y_fac, ncomp = K, keepX = keepX)
     } else {
@@ -123,10 +123,10 @@ run_plsda_cv <- function(
 
   # ---- 7. Helper: predict using a distance metric --------------------------
   .predict_labels <- function(model, X_te, dist = "max.dist", K) {
-    cat(sprintf("  [.predict_labels] dim(X_te)=%dx%d  colnames(X_te)[1:3]=%s  |  model colnames[1:3]=%s\n",
-                nrow(X_te), ncol(X_te),
-                paste(head(colnames(X_te), 3), collapse = ","),
-                paste(head(colnames(model$X), 3), collapse = ",")))
+    # cat(sprintf("  [.predict_labels] dim(X_te)=%dx%d  colnames(X_te)[1:3]=%s  |  model colnames[1:3]=%s\n",
+    #             nrow(X_te), ncol(X_te),
+    #             paste(head(colnames(X_te), 3), collapse = ","),
+    #             paste(head(colnames(model$X), 3), collapse = ",")))
     pred_obj  <- predict(model, newdata = X_te)
     class_mat <- pred_obj$class[[dist]]   # matrix: n_test × ncomp
     as.character(class_mat[, K])          # last component = K
@@ -138,19 +138,19 @@ run_plsda_cv <- function(
     max_k   <- .max_k(nrow(X_tr))
     max_k   <- 4
     folds_i <- stratified_kfold(as.character(y_tr), n_splits = n_cv_splits, seed = seed)
-    message(sprintf("    Created %d inner folds with stratification.", n_cv_splits))
+    # message(sprintf("    Created %d inner folds with stratification.", n_cv_splits))
     rows <- lapply(seq_len(max_k), function(K) {
       scores <- vapply(folds_i, function(fold) {
         os <- .oversample(X_tr[fold$train_idx, , drop = FALSE],
                           y_tr[fold$train_idx])
-        message(sprintf("    [inner_cv] K=%d  oversampled to %d samples",
-                        K, nrow(os$X)))
+        # message(sprintf("    [inner_cv] K=%d  oversampled to %d samples",
+        #                 K, nrow(os$X)))
         tryCatch({
           m   <- .fit_model(os$X, factor(os$y, levels = polar_cats), K)
           prd <- .predict_labels(m, X_tr[fold$test_idx, , drop = FALSE], K = K)
           balanced_accuracy(as.character(y_tr[fold$test_idx]), prd)
         }, error = function(e) {
-          message(sprintf("    [inner_cv] K=%d error: %s", K, conditionMessage(e)))
+          # message(sprintf("    [inner_cv] K=%d error: %s", K, conditionMessage(e)))
           NA_real_
         })
       }, numeric(1L))
@@ -170,7 +170,8 @@ run_plsda_cv <- function(
   .tune_splsda <- function(X_tr, y_tr) {
     max_k      <- 5L
     p          <- ncol(X_tr)
-    test_keepX <- unique(as.integer(seq(5L, p, length.out = 10L)))
+    # test_keepX <- unique(as.integer(seq(5L, p, length.out = 10L)))
+    test_keepX <- as.integer(seq(1L, 5))
     y_fac <- factor(as.character(y_tr), levels = polar_cats)
     tune_res <- tune.splsda(
       X_tr, y_fac,
@@ -192,7 +193,7 @@ run_plsda_cv <- function(
 
 
   # ---- 10. Nested outer CV (performance estimation) -----------------------
-  message("[run_plsda_cv] Starting nested CV...")
+  # message("[run_plsda_cv] Starting nested CV...")
   outer_folds <- stratified_kfold(as.character(y_cv), n_splits = n_outer_splits, seed = seed)
   message(sprintf("  Created %d outer folds with stratification.", n_outer_splits))
   outer_rows <- lapply(seq_along(outer_folds), function(fold_i) {
@@ -210,12 +211,12 @@ run_plsda_cv <- function(
       tuned   <- .tune_splsda(X_os, y_os)
       k_f     <- tuned$k_star
       keepX_f <- tuned$keepX
-      message(sprintf("  Outer fold %d: completed tuning for splsda with K=%d and keepX=%d",
-                      fold_i, k_f, keepX_f))
+      # message(sprintf("  Outer fold %d: completed tuning for splsda with K=%d and keepX=%d",
+                      # fold_i, k_f, keepX_f))
     } else {
-      message(sprintf("  Outer fold %d: starting inner CV for K selection...", fold_i))
+      # message(sprintf("  Outer fold %d: starting inner CV for K selection...", fold_i))
       inner_res <- .inner_cv(X_outer, y_outer)
-      message(sprintf("  Outer fold %d: completed inner CV for K selection.", fold_i))
+      # message(sprintf("  Outer fold %d: completed inner CV for K selection.", fold_i))
       k_f       <- inner_res$k_star
       keepX_f   <- NULL
       os        <- .oversample(X_outer, y_outer)
@@ -224,9 +225,9 @@ run_plsda_cv <- function(
 
     message(sprintf("  Outer fold %d: selected K=%d", fold_i, k_f))
     model_f <- .fit_model(X_os, y_os, k_f, keepX = keepX_f)
-    message(sprintf("  Outer fold %d: fitted model with K=%d", fold_i, k_f))
+    # message(sprintf("  Outer fold %d: fitted model with K=%d", fold_i, k_f))
     prd_f   <- .predict_labels(model_f, X_test, K = k_f)
-    message(sprintf("  Outer fold %d: predicted test labels with K=%d", fold_i, k_f))
+    # message(sprintf("  Outer fold %d: predicted test labels with K=%d", fold_i, k_f))
     score_f <- balanced_accuracy(as.character(y_test), prd_f)
 
     cat(sprintf("  outer fold %d: K*=%d  balanced_acc=%.3f\n", fold_i, k_f, score_f))
@@ -264,36 +265,73 @@ run_plsda_cv <- function(
               best_k, plot_k, classifier))
 
 
-  # ---- 12. perf(): distance selection + diagnostic plot -------------------
+  # ---- 12. Custom perf: oversampled train folds, original test folds ------
   dist_names <- c("max.dist", "centroids.dist", "mahalanobis.dist")
   n_metrics  <- length(dist_names)
+  nrepeat    <- 10L
 
-  perf_result <- perf(
-    final_model,
-    validation  = "Mfold",
-    folds       = n_cv_splits,
-    nrepeat     = 10L,
-    progressBar = FALSE
-  )
+  n_iter         <- n_cv_splits * nrepeat
+  scores_overall <- array(NA_real_, dim = c(n_iter, plot_k, n_metrics))
+  scores_ber     <- array(NA_real_, dim = c(n_iter, plot_k, n_metrics))
 
-  # error.rate matrices: (ncomp × n_metrics), one row per component.
-  # When best_k=1, mixOmics may drop the row dimension → enforce matrix shape.
-  .as_perf_mat <- function(x) {
-    m <- matrix(x, nrow = plot_k, ncol = n_metrics)
-    dimnames(m) <- list(paste0("comp", seq_len(plot_k)), dist_names)
-    m
+  iter <- 0L
+  for (rep_i in seq_len(nrepeat)) {
+    folds_rep <- stratified_kfold(as.character(y_cv), n_splits = n_cv_splits,
+                                   seed = seed + rep_i)
+    for (fold in folds_rep) {
+      iter   <- iter + 1L
+      X_tr_f <- X_cv[fold$train_idx, , drop = FALSE]
+      y_tr_f <- y_cv[fold$train_idx]
+      X_te_f <- X_cv[fold$test_idx,  , drop = FALSE]
+      y_te_f <- as.character(y_cv[fold$test_idx])
+
+      os   <- .oversample(X_tr_f, y_tr_f)
+      X_os <- os$X;  y_os <- factor(os$y, levels = polar_cats)
+
+      m <- tryCatch(
+        .fit_model(X_os, y_os, plot_k,
+                   keepX = if (classifier == "splsda") diag_keepX else NULL),
+        error = function(e) {
+          message(sprintf("    [custom_perf] rep=%d fold error: %s",
+                          rep_i, conditionMessage(e)))
+          NULL
+        }
+      )
+      if (is.null(m)) next
+
+      pred_obj <- predict(m, newdata = X_te_f)
+      for (d in seq_len(n_metrics)) {
+        class_mat <- pred_obj$class[[dist_names[d]]]   # n_te × plot_k
+        for (k in seq_len(plot_k)) {
+          preds <- as.character(class_mat[, k])
+          scores_overall[iter, k, d] <- mean(preds != y_te_f)
+          scores_ber[iter, k, d]     <- 1 - balanced_accuracy(y_te_f, preds)
+        }
+      }
+    }
   }
-  err_overall <- .as_perf_mat(perf_result$error.rate$overall)
-  err_ber     <- .as_perf_mat(perf_result$error.rate$BER)
-  sd_overall  <- .as_perf_mat(perf_result$error.rate.sd$overall)
-  sd_ber      <- .as_perf_mat(perf_result$error.rate.sd$BER)
-  message(sprintf("[perf] error.rate dim: %dx%d  best_k=%d", nrow(err_overall), ncol(err_overall), best_k))
+  message(sprintf("[custom_perf] %d splits × %d repeats = %d iterations completed",
+                  n_cv_splits, nrepeat, iter))
 
-  # Best distance at best_k (row = best_k, since rows are 1..ncomp)
-  row_k    <- err_overall[best_k, ]
-  best_col <- which.min(row_k)
+  rn <- paste0("comp", seq_len(plot_k))
+  err_overall <- matrix(NA_real_, nrow = plot_k, ncol = n_metrics, dimnames = list(rn, dist_names))
+  err_ber     <- matrix(NA_real_, nrow = plot_k, ncol = n_metrics, dimnames = list(rn, dist_names))
+  sd_overall  <- matrix(NA_real_, nrow = plot_k, ncol = n_metrics, dimnames = list(rn, dist_names))
+  sd_ber      <- matrix(NA_real_, nrow = plot_k, ncol = n_metrics, dimnames = list(rn, dist_names))
+  for (k in seq_len(plot_k)) {
+    for (d in seq_len(n_metrics)) {
+      err_overall[k, d] <- mean(scores_overall[, k, d], na.rm = TRUE)
+      sd_overall[k, d]  <- sd(scores_overall[, k, d],   na.rm = TRUE)
+      err_ber[k, d]     <- mean(scores_ber[, k, d],     na.rm = TRUE)
+      sd_ber[k, d]      <- sd(scores_ber[, k, d],       na.rm = TRUE)
+    }
+  }
+
+  # Best distance selected by BER at best_k
+  row_k     <- err_ber[best_k, ]
+  best_col  <- which.min(row_k)
   best_dist <- dist_names[best_col]
-  cat(sprintf("  perf(): best distance=%s  error=%.3f\n",
+  cat(sprintf("  custom_perf: best distance=%s  BER=%.3f\n",
               best_dist, row_k[best_col]))
 
 
@@ -357,6 +395,8 @@ run_plsda_cv <- function(
 
 
   # ---- 15. Return -----------------------------------------------------------
+  predict_data <- predict(final_model, newdata = X_cv)
+
   list(
     model          = final_model,
     best_k         = best_k,
@@ -368,6 +408,9 @@ run_plsda_cv <- function(
     nested_mean    = nested_mean,
     nested_std     = nested_std,
     label_map      = label_map,
-    var_importance = var_importance
+    var_importance = var_importance,
+    predict_data   = predict_data,
+    eval_tbl       = eval_tbl,
+    y_cv           = y_cv
   )
 }
