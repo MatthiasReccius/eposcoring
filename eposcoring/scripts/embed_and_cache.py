@@ -92,18 +92,41 @@ def embed_and_cache_polar_pairs(
         if os.path.isfile(json_path):
             with open(json_path, "r", encoding="utf-8") as f:
                 meta = json.load(f)
-        print(
-            f"[embed_and_cache] cache hit: {npz_path}  "
-            f"(n_pairs={meta.get('n_pairs', '?')}, "
-            f"emb_dim={meta.get('emb_dim', '?')}, "
-            f"cached={meta.get('timestamp', '?')})"
-        )
-        return npz_path
+        with np.load(npz_path) as cached:
+            has_names = "pair_names" in cached.files
+        if not has_names:
+            print(
+                f"[embed_and_cache] cache at {npz_path} predates pair_names; "
+                f"re-embedding to include feature labels."
+            )
+        else:
+            print(
+                f"[embed_and_cache] cache hit: {npz_path}  "
+                f"(n_pairs={meta.get('n_pairs', '?')}, "
+                f"emb_dim={meta.get('emb_dim', '?')}, "
+                f"cached={meta.get('timestamp', '?')})"
+            )
+            return npz_path
 
     # --- collect (text, token_spec) pairs for metadata ---
     pairs_text = []
     all_pos_embeds = []
     all_neg_embeds = []
+    pair_names = []
+
+    pair_names_nested = getattr(epo_dim, "polar_pair_names", None)
+    if pair_names_nested is None:
+        print(
+            "[embed_and_cache] WARNING: epo_dim.polar_pair_names is None — "
+            "falling back to auto-generated 'cat:idx' labels. "
+            "Pass polar_pair_names when constructing EPODimension (and restart R "
+            "if epo_dimension was previously imported)."
+        )
+    else:
+        print(
+            f"[embed_and_cache] using {sum(len(c) for c in pair_names_nested)} "
+            f"polar_pair_names from epo_dim."
+        )
 
     from eposcoring.scripts.eval_lda_validation import _embed_sentences  # noqa: F401
     # Use get_pole_embedding directly (matches _embed_and_project_pca exactly)
@@ -111,8 +134,14 @@ def embed_and_cache_polar_pairs(
     lm.model.eval()
 
     print(f"[embed_and_cache] embedding polar pairs for '{epo_dim.dimension_name}' …")
-    for cat, pairs in zip(epo_dim.polar_cats, epo_dim.polar_pairs):
-        for pos_tuple, neg_tuple in pairs:
+    for c, (cat, pairs) in enumerate(zip(epo_dim.polar_cats, epo_dim.polar_pairs)):
+        cat_names = pair_names_nested[c] if pair_names_nested is not None else None
+        if cat_names is not None and len(cat_names) != len(pairs):
+            raise ValueError(
+                f"polar_pair_names[{c}] has {len(cat_names)} labels but "
+                f"polar_pairs[{c}] has {len(pairs)} pairs."
+            )
+        for i, (pos_tuple, neg_tuple) in enumerate(pairs):
             pos_embed = epo_dim.get_pole_embedding("", [pos_tuple]).cpu().numpy().flatten()
             neg_embed = epo_dim.get_pole_embedding("", [neg_tuple]).cpu().numpy().flatten()
             all_pos_embeds.append(pos_embed)
@@ -120,10 +149,14 @@ def embed_and_cache_polar_pairs(
             pairs_text.append(
                 {"cat": cat, "pos": pos_tuple[0], "neg": neg_tuple[0]}
             )
+            pair_names.append(cat_names[i] if cat_names is not None else f"{cat}:{i + 1}")
 
     pos_arr = np.array(all_pos_embeds, dtype=np.float32)
     neg_arr = np.array(all_neg_embeds, dtype=np.float32)
-    np.savez_compressed(npz_path, pos_embs=pos_arr, neg_embs=neg_arr)
+    names_arr = np.array(pair_names)
+    np.savez_compressed(
+        npz_path, pos_embs=pos_arr, neg_embs=neg_arr, pair_names=names_arr
+    )
 
     meta = {
         "model_path":    lm.model_path,
@@ -132,6 +165,7 @@ def embed_and_cache_polar_pairs(
         "dim_name":      epo_dim.dimension_name,
         "polar_cats":    list(epo_dim.polar_cats),
         "pairs_text":    pairs_text,
+        "pair_names":    pair_names,
         "n_pairs":       len(pairs_text),
         "emb_dim":       int(pos_arr.shape[1]),
         "timestamp":     datetime.now(tz=timezone.utc).isoformat(),

@@ -33,6 +33,7 @@ class EPODimension(SemanticDimension):
         make_orthogonal_to: Optional[List[SemanticDimension]] = None,
         polar_cats: Optional[List[str]] = None,
         polar_pairs: Optional[List[List[tuple]]] = None,
+        polar_pair_names: Optional[List[List[str]]] = None,
     ):
 
         super().__init__(
@@ -50,6 +51,8 @@ class EPODimension(SemanticDimension):
         self.make_orthogonal_to = make_orthogonal_to if ortho_method == "averaging" else None
         self.polar_cats = polar_cats
         self.polar_pairs = polar_pairs
+        self.polar_pair_names = polar_pair_names
+        print(self.polar_pair_names)
 
 
     def __call__(self):

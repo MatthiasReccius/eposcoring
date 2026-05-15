@@ -46,6 +46,7 @@ run_plsda_cv <- function(
   classifier,
   n_cv_splits        = 3L,
   n_outer_splits     = 5L,
+  nrepeat            = 10L,
   max_pls_components = NULL,
   class_ratio_train  = c(1, 1),
   seed               = 20L
@@ -64,6 +65,8 @@ run_plsda_cv <- function(
   cv_embs    <- as.matrix(np$load(cv_npy_path))       # (n_sentences, emb_dim)
   n_pairs  <- nrow(pos_embs)
   emb_dim  <- ncol(pos_embs)
+  pair_names <- tryCatch(as.character(polar_data[["pair_names"]]),
+                         error = function(e) NULL)
   cat(sprintf("[run_plsda_cv] loaded  polar: %d pairs × %d dim  |  cv: %d × %d\n",
               n_pairs, emb_dim, nrow(cv_embs), ncol(cv_embs)))
 
@@ -89,7 +92,11 @@ run_plsda_cv <- function(
   cv_subset <- cv_embs[eval_tbl$row_idx, , drop = FALSE]           # (n_eval, emb_dim)
   X_cv      <- cv_subset %*% t(diff_mat)                           # (n_eval, n_pairs)
   X_cv      <- sweep(X_cv, 1, sqrt(rowSums(X_cv^2)), "/")
-  colnames(X_cv) <- paste0("X", seq_len(ncol(X_cv)))
+  if (!is.null(pair_names) && length(pair_names) == ncol(X_cv)) {
+    colnames(X_cv) <- make.names(pair_names, unique = TRUE)
+  } else {
+    colnames(X_cv) <- paste0("X", seq_len(ncol(X_cv)))
+  }
   y_cv      <- factor(eval_tbl$true_cat, levels = polar_cats)
 
 
@@ -133,7 +140,7 @@ run_plsda_cv <- function(
   }
 
 
-  # ---- 8. Inner CV: select K by balanced accuracy -------------------------
+  # ---- 8. Inner CV for plsda: select K by balanced accuracy ----------------
   .inner_cv <- function(X_tr, y_tr) {
     max_k   <- .max_k(nrow(X_tr))
     max_k   <- 4
@@ -166,12 +173,12 @@ run_plsda_cv <- function(
   }
 
 
-  # ---- 9. Tune splsda (replaces inner CV for splsda) ----------------------
+  # ---- 9. Inner CV for splsda (via mixOmics::tune.splsda; picks K + keepX) ----
   .tune_splsda <- function(X_tr, y_tr, seed) {
     max_k      <- 5L
     p          <- ncol(X_tr)
     # test_keepX <- unique(as.integer(seq(5L, p, length.out = 10L)))
-    test_keepX <- as.integer(seq(1L, 5))
+    test_keepX <- as.integer(seq(1L, 20L))
     y_fac <- factor(as.character(y_tr), levels = polar_cats)
     set.seed(seed)
     tune_res <- tune.splsda(
@@ -180,7 +187,7 @@ run_plsda_cv <- function(
       test.keepX  = test_keepX,
       validation  = "Mfold",
       folds       = n_cv_splits,
-      nrepeat     = 10L,
+      nrepeat     = nrepeat,
       measure     = "BER",
       dist        = "max.dist",
       progressBar = FALSE,
@@ -245,7 +252,8 @@ run_plsda_cv <- function(
 
   # ---- 11. Final K / keepX selection on all data --------------------------
   os_all <- .oversample(X_cv, y_cv)
-  X_all  <- os_all$X;  y_all <- factor(os_all$y, levels = polar_cats)
+  X_all  <- os_all$X  
+  y_all  <- factor(os_all$y, levels = polar_cats)
 
   if (classifier == "splsda") {
     tuned_all  <- .tune_splsda(X_all, y_all, seed)
@@ -263,18 +271,16 @@ run_plsda_cv <- function(
   }
 
   final_model <- .fit_model(X_all, y_all, plot_k,
-                             keepX = if (classifier == "splsda") diag_keepX else NULL)
-  perf_final  <- perf(final_model, validation = "Mfold", folds = n_cv_splits, nrepeat = 10L,
-                     dist = "max.dist", progressBar = FALSE, seed = seed, n_repeats = 10L)
+                            keepX = if (classifier == "splsda") diag_keepX else NULL)
+  perf_final  <- perf(final_model, validation = "Mfold", folds = n_cv_splits, nrepeat = nrepeat,
+                     progressBar = FALSE, seed = seed)
   cat(sprintf("[run_plsda_cv] final model: K*=%d  plot_k=%d  classifier=%s\n",
               best_k, plot_k, classifier))
 
 
   # ---- 12. Custom perf: oversampled train folds, original test folds ------
-  dist_names <- c("max.dist", "centroids.dist", "mahalanobis.dist")
-  n_metrics  <- length(dist_names)
-  nrepeat    <- 10L
-
+  dist_names     <- c("max.dist", "centroids.dist", "mahalanobis.dist")
+  n_metrics      <- length(dist_names)
   n_iter         <- n_cv_splits * nrepeat
   scores_overall <- array(NA_real_, dim = c(n_iter, plot_k, n_metrics))
   scores_ber     <- array(NA_real_, dim = c(n_iter, plot_k, n_metrics))
