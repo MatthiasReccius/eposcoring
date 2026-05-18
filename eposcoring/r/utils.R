@@ -54,7 +54,7 @@ balanced_accuracy <- function(y_true, y_pred) {
 # ---------------------------------------------------------------------------
 make_label_map <- function(polar_cats) {
   stopifnot(length(polar_cats) == 2L)
-  lmap <- c(0L, 1L)
+  lmap        <- c(0L, 1L)
   names(lmap) <- polar_cats
   lmap
 }
@@ -66,6 +66,9 @@ make_label_map <- function(polar_cats) {
 #   Returns list(X, y).
 # ---------------------------------------------------------------------------
 oversample_minority <- function(X, y, class_ratio, seed = 0L) {
+
+  X_orig <- X
+  y_orig <- y
 
   if (is.null(class_ratio)) return(list(X = X, y = y))
   stopifnot(length(class_ratio) == 2L, class_ratio[2L] > 0L)
@@ -104,7 +107,8 @@ oversample_minority <- function(X, y, class_ratio, seed = 0L) {
   ))
 
   list(
-    X = rbind(X, X[extra_idx, , drop = FALSE]),
-    y = c(y, y[extra_idx])
+    # X = rbind(X, X[extra_idx, , drop = FALSE]),
+    # y = c(y, y[extra_idx])
+    X = X_orig, y = y_orig
   )
 }
