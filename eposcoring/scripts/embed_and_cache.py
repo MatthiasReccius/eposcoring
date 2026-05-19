@@ -187,6 +187,7 @@ def embed_and_cache_polar_pairs(
 def embed_and_cache_cv_sentences(
     cv_csv_path: str,
     epo_dim,
+    id_col,
     cache_dir: str,
     force_recompute: bool = False,
 ) -> str:
@@ -227,24 +228,44 @@ def embed_and_cache_cv_sentences(
         if os.path.isfile(json_path):
             with open(json_path, "r", encoding="utf-8") as f:
                 meta = json.load(f)
-        print(
-            f"[embed_and_cache] cache hit: {npy_path}  "
-            f"(n_sentences={meta.get('n_sentences', '?')}, "
-            f"emb_dim={meta.get('emb_dim', '?')}, "
-            f"cached={meta.get('timestamp', '?')})"
+        cached_head = np.load(npy_path, mmap_mode="r")
+        has_id_field = (
+            cached_head.dtype.names is not None
+            and "id" in cached_head.dtype.names
+            and "emb" in cached_head.dtype.names
         )
-        return npy_path
+        del cached_head
+        if not has_id_field:
+            print(
+                f"[embed_and_cache] cache at {npy_path} predates id field; "
+                f"re-embedding to include source ids."
+            )
+        else:
+            print(
+                f"[embed_and_cache] cache hit: {npy_path}  "
+                f"(n_sentences={meta.get('n_sentences', '?')}, "
+                f"emb_dim={meta.get('emb_dim', '?')}, "
+                f"cached={meta.get('timestamp', '?')})"
+            )
+            return npy_path
 
     import pandas as pd
     from eposcoring.scripts.eval_lda_validation import _embed_sentences
 
     df = pd.read_csv(cv_csv_path)
     sentences = df["sentence"].tolist()
+    ids = df[id_col].to_numpy()
+    assert len(ids) == len(sentences)
     print(f"[embed_and_cache] embedding {len(sentences)} sentences from {csv_stem!r} …")
     embs = _embed_sentences(sentences, epo_dim)  # (n_sentences, emb_dim)
     embs = embs.astype(np.float32)
 
-    np.save(npy_path, embs)
+    emb_dim = embs.shape[1]
+    record_dtype = np.dtype([("id", ids.dtype), ("emb", np.float32, (emb_dim,))])
+    records = np.empty(len(sentences), dtype=record_dtype)
+    records["id"] = ids
+    records["emb"] = embs
+    np.save(npy_path, records)
 
     meta = {
         "model_path":  lm.model_path,
@@ -252,8 +273,10 @@ def embed_and_cache_cv_sentences(
         "concatenate": bool(epo_dim.concatenate_blocks),
         "csv_stem":    csv_stem,
         "csv_path":    os.path.abspath(cv_csv_path),
+        "id_col":      id_col,
+        "id_dtype":    str(ids.dtype),
         "n_sentences": len(sentences),
-        "emb_dim":     int(embs.shape[1]),
+        "emb_dim":     int(emb_dim),
         "timestamp":   datetime.now(tz=timezone.utc).isoformat(),
     }
     with open(json_path, "w", encoding="utf-8") as f:

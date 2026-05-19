@@ -49,13 +49,15 @@ balanced_accuracy <- function(y_true, y_pred) {
 
 # ---------------------------------------------------------------------------
 # make_label_map
-#   Returns a named integer vector: polar_cats[1] -> 0L, polar_cats[2] -> 1L.
-#   Matches the Python label_map convention used in dimension_validation.py.
+#   Returns a named integer vector: class_levels[i] -> (i - 1L).
+#   Generalizes the Python label_map convention to any number of classes.
 # ---------------------------------------------------------------------------
-make_label_map <- function(polar_cats) {
-  stopifnot(length(polar_cats) == 2L)
-  lmap        <- c(0L, 1L)
-  names(lmap) <- polar_cats
+make_label_map <- function(class_levels) {
+  message(length(class_levels))
+  stopifnot(length(class_levels) >= 2L)
+  lmap        <- seq_along(class_levels) - 1L
+  names(lmap) <- class_levels
+  message(lmap)
   lmap
 }
 

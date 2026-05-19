@@ -44,8 +44,10 @@ run_plsda_cv <- function(
   eval_tbl_path,
   polar_cats,
   classifier,
-  n_inner_splits     = 2L,
-  n_outer_splits     = 2L,
+  id_col,
+  class_levels       = NULL,
+  n_inner_splits     = 3L,
+  n_outer_splits     = 5L,
   nrepeat_cv         = 10L,
   nrepeat_final      = 50L,
   max_pls_components = NULL,
@@ -55,7 +57,10 @@ run_plsda_cv <- function(
   if (!classifier %in% c("plsda", "splsda"))
     stop(sprintf("classifier must be 'plsda' or 'splsda'; got '%s'.", classifier))
   if (length(polar_cats) != 2L)
-    stop("polar_cats must have exactly 2 elements.")
+    stop("polar_cats must have exactly 2 elements (the projection poles).")
+  if (is.null(class_levels)) class_levels <- polar_cats
+  if (length(class_levels) < 2L)
+    stop("class_levels must have at least 2 elements.")
 
 
   # ---- 1. Load cached embeddings & compute related variables --------------
@@ -63,7 +68,9 @@ run_plsda_cv <- function(
   polar_data <- np$load(polar_npz_path)
   pos_embs   <- as.matrix(polar_data[["pos_embs"]])   # (n_pairs, emb_dim)
   neg_embs   <- as.matrix(polar_data[["neg_embs"]])   # (n_pairs, emb_dim)
-  cv_embs    <- as.matrix(np$load(cv_npy_path))       # (n_sentences, emb_dim)
+  cv_records <- np$load(cv_npy_path, allow_pickle = FALSE)
+  cv_ids     <- as.vector(cv_records["id"])           # length n_sentences
+  cv_embs    <- as.matrix(cv_records["emb"])          # (n_sentences, emb_dim)
   n_pairs    <- nrow(pos_embs)
   emb_dim    <- ncol(pos_embs)
   pair_names <- tryCatch(as.character(polar_data[["pair_names"]]),
@@ -83,14 +90,28 @@ run_plsda_cv <- function(
   #   Mirrors dimension_validation.py:
   #     X = sent_embs_all[row_indices] @ diff_matrix.T
   #     X /= ||row||_2
-  #   The CSV is still needed: row_idx selects only labeled (non-neutral)
-  #   sentences from cv_embs, and true_cat supplies the binary y labels.
-  label_map <- make_label_map(polar_cats)   # polar_cats[1] → 0L, [2] → 1L
+  #   The CSV is still needed: eval_tbl[[id_col]] selects only labeled (non-
+  #   neutral) sentences from cv_embs by id-based lookup, and true_cat
+  #   supplies the binary y labels. id_col names the join column in eval_tbl;
+  #   the cv cache always stores ids under the structured-array field "id"
+  #   (set by embed_and_cache_cv_sentences).
+  label_map <- make_label_map(class_levels)   # class_levels[i] → (i - 1L)
   eval_tbl  <- read.csv(eval_tbl_path, stringsAsFactors = FALSE)
-  # message(sprintf("[debug] eval_tbl nrow=%d  unique true_cat: %s",
-  #                 nrow(eval_tbl), paste(unique(eval_tbl$true_cat), collapse = ",")))
-
-  cv_subset <- cv_embs[eval_tbl$row_idx, , drop = FALSE]           # (n_eval, emb_dim)
+  if (!id_col %in% names(eval_tbl))
+    stop(sprintf("id_col '%s' not found in eval_tbl columns: %s",
+                 id_col, paste(names(eval_tbl), collapse = ", ")))
+  unknown   <- setdiff(unique(eval_tbl$true_cat), class_levels)
+  if (length(unknown) > 0L)
+    stop(sprintf("eval_tbl$true_cat has labels not in class_levels: %s",
+                 paste(unknown, collapse = ", ")))
+  eval_ids    <- eval_tbl[[id_col]]
+  missing_ids <- setdiff(eval_ids, cv_ids)
+  if (length(missing_ids) > 0L)
+    stop(sprintf("eval_tbl[[%s]] has %d ids not in cached cv_ids; first: %s",
+                 id_col, length(missing_ids),
+                 paste(head(missing_ids, 5), collapse = ", ")))
+  row_lookup <- match(eval_ids, cv_ids)
+  cv_subset  <- cv_embs[row_lookup, , drop = FALSE]                # (n_eval, emb_dim)
   X_cv      <- cv_subset %*% t(diff_mat)                           # (n_eval, n_pairs)
   X_cv      <- sweep(X_cv, 1, sqrt(rowSums(X_cv^2)), "/")
   if (!is.null(pair_names) && length(pair_names) == ncol(X_cv)) {
@@ -98,11 +119,12 @@ run_plsda_cv <- function(
   } else {
     colnames(X_cv) <- paste0("X", seq_len(ncol(X_cv)))
   }
-  y_cv      <- factor(eval_tbl$true_cat, levels = polar_cats)
+  y_cv      <- factor(eval_tbl$true_cat, levels = class_levels)
 
 
   # ---- 4. Helper: .oversample (closes over class_ratio_train + seed) -------------
   .oversample <- function(X, y) {
+    if (length(class_levels) > 2L) return(list(X = X, y = as.character(y)))
     oversample_minority(X, as.character(y), class_ratio = class_ratio_train, seed = seed)
   }
 
@@ -117,7 +139,7 @@ run_plsda_cv <- function(
 
   # ---- 6. Helper: fit plsda / splsda ---------------------------------------
   .fit_model <- function(X_tr, y_tr, K, keepX = NULL) {
-    y_fac <- factor(as.character(y_tr), levels = polar_cats)
+    y_fac <- factor(as.character(y_tr), levels = class_levels)
     if (classifier == "splsda") {
       splsda(X_tr, y_fac, ncomp = K, keepX = keepX)
     } else {
@@ -150,7 +172,7 @@ run_plsda_cv <- function(
         # message(sprintf("    [inner_cv] K=%d  oversampled to %d samples",
         #                 K, nrow(os$X)))
         tryCatch({
-          m   <- .fit_model(os$X, factor(os$y, levels = polar_cats), K)
+          m   <- .fit_model(os$X, factor(os$y, levels = class_levels), K)
           prd <- .predict_labels(m, X_tr[fold$test_idx, , drop = FALSE], K = K)
           balanced_accuracy(as.character(y_tr[fold$test_idx]), prd)
         }, error = function(e) {
@@ -177,7 +199,7 @@ run_plsda_cv <- function(
     p          <- ncol(X_tr)
     # test_keepX <- unique(as.integer(seq(5L, p, length.out = 10L)))
     test_keepX <- as.integer(seq(1L, 20L))
-    y_fac <- factor(as.character(y_tr), levels = polar_cats)
+    y_fac <- factor(as.character(y_tr), levels = class_levels)
     set.seed(seed)
     tune_res <- tune.splsda(
       X_tr, y_fac,
@@ -212,7 +234,7 @@ run_plsda_cv <- function(
     y_test  <- y_cv[fold$test_idx]
 
     os <- .oversample(X_outer, y_outer)
-    X_os <- os$X;  y_os <- factor(os$y, levels = polar_cats)
+    X_os <- os$X;  y_os <- factor(os$y, levels = class_levels)
     message(sprintf("  Outer fold %d: oversampled training data to %d samples", fold_i, nrow(X_os)))
 
     if (classifier == "splsda") {
@@ -224,7 +246,7 @@ run_plsda_cv <- function(
       k_f       <- inner_res$k_star
       keepX_f   <- NULL
       os        <- .oversample(X_outer, y_outer)
-      X_os <- os$X; y_os <- factor(os$y, levels = polar_cats)
+      X_os <- os$X; y_os <- factor(os$y, levels = class_levels)
     }
 
     message(sprintf("  Outer fold %d: selected K=%d", fold_i, k_f))
@@ -246,7 +268,7 @@ run_plsda_cv <- function(
   # ---- 11. Final K / keepX selection on all data --------------------------
   os_all <- .oversample(X_cv, y_cv)
   X_cv   <- os_all$X
-  y_cv   <- factor(os_all$y, levels = polar_cats)
+  y_cv   <- factor(os_all$y, levels = class_levels)
 
   if (classifier == "splsda") {
     tuned_all  <- .tune_splsda(X_cv, y_cv, seed, nrepeat_final)
