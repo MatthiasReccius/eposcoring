@@ -45,6 +45,10 @@ run_plsda_cv <- function(
   polar_cats,
   classifier,
   id_col,
+  dist_measure       = "centroids.dist",
+  max_x              = 20L,
+  x_final_fit        = NULL,
+  k_final_fit        = NULL,
   class_levels       = NULL,
   n_inner_splits     = 3L,
   n_outer_splits     = 5L,
@@ -61,7 +65,6 @@ run_plsda_cv <- function(
   if (is.null(class_levels)) class_levels <- polar_cats
   if (length(class_levels) < 2L)
     stop("class_levels must have at least 2 elements.")
-
 
   # ---- 1. Load cached embeddings & compute related variables --------------
   np         <- reticulate::import("numpy")
@@ -149,7 +152,7 @@ run_plsda_cv <- function(
 
 
   # ---- 7. Helper: predict using a distance metric --------------------------
-  .predict_labels <- function(model, X_te, dist = "centroids.dist", K) {
+  .predict_labels <- function(model, X_te, dist = dist_measure, K) {
     # cat(sprintf("  [.predict_labels] dim(X_te)=%dx%d  colnames(X_te)[1:3]=%s  |  model colnames[1:3]=%s\n",
     #             nrow(X_te), ncol(X_te),
     #             paste(head(colnames(X_te), 3), collapse = ","),
@@ -197,8 +200,7 @@ run_plsda_cv <- function(
     # max_k      <- .max_k(nrow(X_tr))
     max_k      <- 10L
     p          <- ncol(X_tr)
-    # test_keepX <- unique(as.integer(seq(5L, p, length.out = 10L)))
-    test_keepX <- as.integer(seq(1L, 20L))
+    test_keepX <- as.integer(seq(1L, max_x))
     y_fac <- factor(as.character(y_tr), levels = class_levels)
     set.seed(seed)
     tune_res <- tune.splsda(
@@ -209,7 +211,7 @@ run_plsda_cv <- function(
       folds       = n_inner_splits,
       nrepeat     = nrepeat,
       measure     = "BER",
-      dist        = "centroids.dist",
+      dist        = dist_measure,
       progressBar = FALSE,
       seed        = seed,
       BPPARAM     = BiocParallel::SerialParam(RNGseed = seed)
@@ -285,143 +287,18 @@ run_plsda_cv <- function(
     plot_k     <- min(.max_k(nrow(X_cv)), 5L)
   }
 
-  final_model <- .fit_model(X_cv, y_cv, plot_k,
-                             keepX = if (classifier == "splsda") diag_keepX else NULL)
+  if(!is.null(k_final_fit && !is.null(x_final_fit)) ) {
+      final_model <- .fit_model(X_cv, y_cv, k_final_fit, x_final_fit)
+  }
+  else {
+      final_model <- .fit_model(X_cv, y_cv, plot_k,
+                                 keepX = if (classifier == "splsda") diag_keepX else NULL)
+  }
+
   perf_final  <- perf(final_model, validation = "Mfold", folds = n_outer_splits, nrepeat = nrepeat_final,
-                     dist = "centroids.dist", progressBar = FALSE, seed = seed)
+                     dist = dist_measure, progressBar = FALSE, seed = seed)
   cat(sprintf("[run_plsda_cv] final model: K*=%d  plot_k=%d  classifier=%s\n",
               best_k, plot_k, classifier))
-
-
-
-  # ---- 12. Custom perf() for os regime: oversample train folds only ------
-  # dist_names <- c("max.dist", "centroids.dist", "mahalanobis.dist")
-  # n_metrics  <- length(dist_names)
-  # nrepeat    <- 10L
-
-  # n_iter         <- n_outer_splits * nrepeat
-  # scores_overall <- array(NA_real_, dim = c(n_iter, plot_k, n_metrics))
-  # scores_ber     <- array(NA_real_, dim = c(n_iter, plot_k, n_metrics))
-
-  # iter <- 0L
-  # for (rep_i in seq_len(nrepeat)) {
-  #   folds_rep <- stratified_kfold(as.character(y_cv), n_splits = n_outer_splits,
-  #                                  seed = seed + rep_i)
-  #   for (fold in folds_rep) {
-  #     iter   <- iter + 1L
-  #     X_tr_f <- X_cv[fold$train_idx, , drop = FALSE]
-  #     y_tr_f <- y_cv[fold$train_idx]
-  #     X_te_f <- X_cv[fold$test_idx,  , drop = FALSE]
-  #     y_te_f <- as.character(y_cv[fold$test_idx])
-
-  #     os   <- .oversample(X_tr_f, y_tr_f)
-  #     X_os <- os$X;  y_os <- factor(os$y, levels = polar_cats)
-
-  #     m <- tryCatch(
-  #       .fit_model(X_os, y_os, plot_k,
-  #                  keepX = if (classifier == "splsda") diag_keepX else NULL),
-  #       error = function(e) {
-  #         message(sprintf("    [custom_perf] rep=%d fold error: %s",
-  #                         rep_i, conditionMessage(e)))
-  #         NULL
-  #       }
-  #     )
-  #     if (is.null(m)) next
-
-  #     pred_obj <- predict(m, newdata = X_te_f)
-  #     for (d in seq_len(n_metrics)) {
-  #       class_mat <- pred_obj$class[[dist_names[d]]]   # n_te × plot_k
-  #       for (k in seq_len(plot_k)) {
-  #         preds <- as.character(class_mat[, k])
-  #         scores_overall[iter, k, d] <- mean(preds != y_te_f)
-  #         scores_ber[iter, k, d]     <- 1 - balanced_accuracy(y_te_f, preds)
-  #       }
-  #     }
-  #   }
-  # }
-  # message(sprintf("[custom_perf] %d splits × %d repeats = %d iterations completed",
-  #                 n_outer_splits, nrepeat, iter))
-
-  # rn <- paste0("comp", seq_len(plot_k))
-  # err_overall <- matrix(NA_real_, nrow = plot_k, ncol = n_metrics, dimnames = list(rn, dist_names))
-  # err_ber     <- matrix(NA_real_, nrow = plot_k, ncol = n_metrics, dimnames = list(rn, dist_names))
-  # sd_overall  <- matrix(NA_real_, nrow = plot_k, ncol = n_metrics, dimnames = list(rn, dist_names))
-  # sd_ber      <- matrix(NA_real_, nrow = plot_k, ncol = n_metrics, dimnames = list(rn, dist_names))
-  # for (k in seq_len(plot_k)) {
-  #   for (d in seq_len(n_metrics)) {
-  #     err_overall[k, d] <- mean(scores_overall[, k, d], na.rm = TRUE)
-  #     sd_overall[k, d]  <- sd(scores_overall[, k, d],   na.rm = TRUE)
-  #     err_ber[k, d]     <- mean(scores_ber[, k, d],     na.rm = TRUE)
-  #     sd_ber[k, d]      <- sd(scores_ber[, k, d],       na.rm = TRUE)
-  #   }
-  # }
-
-  # # Best distance selected by BER at best_k
-  # row_k     <- err_ber[best_k, ]
-  # best_col  <- which.min(row_k)
-  # best_dist <- dist_names[best_col]
-  # cat(sprintf("  custom_perf: best distance=%s  BER=%.3f\n",
-  #             best_dist, row_k[best_col]))
-
-
-
-  # ---- 13. Diagnostic errorbar plot (ggplot2) -----------------------------
-  # comps <- seq_len(plot_k)
-
-  # plot_rows <- do.call(rbind, lapply(seq_len(n_metrics), function(j) {
-  #   rbind(
-  #     data.frame(comp = comps, metric_type = "overall",
-  #                dist = dist_names[j],
-  #                error = err_overall[, j], sd = sd_overall[, j]),
-  #     data.frame(comp = comps, metric_type = "BER",
-  #                dist = dist_names[j],
-  #                error = err_ber[, j], sd = sd_ber[, j])
-  #   )
-  # }))
-  # plot_rows$line_type <- ifelse(plot_rows$metric_type == "overall", "solid", "dashed")
-
-  # p <- ggplot(plot_rows, aes(x = comp, y = error,
-  #                             colour = dist, linetype = metric_type,
-  #                             shape = metric_type)) +
-  #   geom_vline(xintercept = best_k, linetype = "dotted", colour = "grey40") +
-  #   geom_line() +
-  #   geom_point() +
-  #   geom_errorbar(aes(ymin = error - sd, ymax = error + sd), width = 0.15) +
-  #   scale_x_continuous(breaks = seq_len(plot_k)) +
-  #   scale_linetype_manual(values = c(overall = "solid", BER = "dashed")) +
-  #   scale_shape_manual(values = c(overall = 16L, BER = 15L)) +
-  #   labs(
-  #     title    = sprintf("mixOmics perf() — %s", classifier),
-  #     x        = "Number of components",
-  #     y        = "Error rate",
-  #     colour   = "Distance",
-  #     linetype = "Metric",
-  #     shape    = "Metric"
-  #   ) +
-  #   theme_minimal(base_size = 11) +
-  #   theme(legend.position = "right")
-
-  # print(p)
-
-  # perf_data <- list(
-  #   error_overall = err_overall,
-  #   error_ber     = err_ber,
-  #   sd_overall    = sd_overall,
-  #   sd_ber        = sd_ber,
-  #   dist_names    = dist_names,
-  #   best_dist     = best_dist
-  # )
-
-
-  # ---- 14. Variable importance (splsda only) --------------------------------
-  # var_importance <- NULL
-  # if (classifier == "splsda") {
-  #   loadings_X <- final_model$loadings$X   # (emb_dim × ncomp)
-  #   var_importance <- lapply(seq_len(best_k), function(c) {
-  #     which(loadings_X[, c] != 0) - 1L   # 0-based indices to match Python
-  #   })
-  #   names(var_importance) <- paste0("comp", seq_len(best_k))
-  # }
 
 
 
