@@ -16,7 +16,7 @@ set.seed(523)  # for reproducibility
 
 refinitiv_sample <- df %>%
   # Parse the Python-style list string into actual R character vectors
-  mutate(sents_parsed = map(sents, ~{
+  dplyr::mutate(sents_parsed = purrr::map(sents, ~{
     .x %>%
       # Remove outer brackets
       str_remove("^\\[") %>%
@@ -39,7 +39,7 @@ refinitiv_sample <- df %>%
   slice_sample(n = 7500) %>%
   rowid_to_column(var = "id") %>%
   rename(sentence = sents_parsed) %>%
-  select(-sents)
+  dplyr::select(-sents)
 
 write_csv(refinitiv_sample, paste0(data_dir, "/260429_epo_validation_7500.csv"))
 
