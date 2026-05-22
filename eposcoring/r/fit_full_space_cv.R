@@ -48,6 +48,7 @@ run_plsda_cv <- function(
   dist_measure       = "centroids.dist",
   run_nested_cv      = TRUE,
   max_x              = 20L,
+  max_k              = 10L,
   x_final_fit        = NULL,
   k_final_fit        = NULL,
   class_levels       = NULL,
@@ -166,7 +167,8 @@ run_plsda_cv <- function(
 
   # ---- 8. Inner CV for plsda: select K by balanced accuracy ----------------
   .inner_cv <- function(X_tr, y_tr) {
-    max_k   <- .max_k(nrow(X_tr))
+    if (is.null(max_k)) max_k <- .max_k(nrow(X_tr))
+    # max_k   <- .max_k(nrow(X_tr))
     folds_i <- stratified_kfold(as.character(y_tr), n_splits = n_inner_splits, seed = seed)
     # message(sprintf("    Created %d inner folds with stratification.", n_inner_splits))
     rows <- lapply(seq_len(max_k), function(K) {
@@ -199,7 +201,7 @@ run_plsda_cv <- function(
   # ---- 9. Inner CV for splsda (via mixOmics::tune.splsda; picks K + keepX) ----
   .tune_splsda <- function(X_tr, y_tr, seed, nrepeat) {
     # max_k      <- .max_k(nrow(X_tr))
-    max_k      <- 10L
+    # max_k      <- 10L
     p          <- ncol(X_tr)
     test_keepX <- as.integer(seq(1L, max_x))
     y_fac <- factor(as.character(y_tr), levels = class_levels)

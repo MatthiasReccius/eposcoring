@@ -53,11 +53,9 @@ balanced_accuracy <- function(y_true, y_pred) {
 #   Generalizes the Python label_map convention to any number of classes.
 # ---------------------------------------------------------------------------
 make_label_map <- function(class_levels) {
-  message(length(class_levels))
   stopifnot(length(class_levels) >= 2L)
   lmap        <- seq_along(class_levels) - 1L
   names(lmap) <- class_levels
-  message(lmap)
   lmap
 }
 
