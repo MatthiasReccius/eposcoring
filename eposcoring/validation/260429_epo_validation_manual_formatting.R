@@ -258,3 +258,13 @@ df_manual_val <- df_sample_batch %>%
 
 write_csv(df_manual_val, paste0(
   data_dir, "/260424_claude_epo_manual_validation_v2.csv"))
+
+# restrict to non-neutral sentiment----
+label_data <- read_csv(paste0(data_dir,
+                "/label_data_in.csv"))
+
+label_data_neutral <- label_data %>%
+  filter(label_mrm8488_b_sa != 2)
+
+write_csv(label_data_neutral, paste0(data_dir, 
+                                     "/label_data_in_non_neutral.csv"))

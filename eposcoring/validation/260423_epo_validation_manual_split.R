@@ -154,3 +154,32 @@ df_labels_new <- df_labels_touch_up %>%
   
 write_csv(df_labels_new, paste0(
   data_dir, "/out_val/260519_label_data_out_cv_binary_cats.csv"))
+
+
+# Complete re-label for consistency
+# Format for EPO algo:
+
+df_labels_residual_tone <- read_csv(
+  paste0(data_dir, "/in_val/label_data_out_non_neutral.csv")) %>%
+  rownames_to_column(var = "row_idx") %>%
+  mutate(true_cat = case_when(
+    Substance ~ "Substance",
+    Tone      ~ "Tone",
+    # Neutral should not occur, keep it as failsave
+    T         ~ "Neutral"
+  )) %>%
+  select(c(id,sentence,true_cat,row_idx))
+
+write_csv(df_labels_residual_tone, paste0(
+  data_dir, "/out_val/260521_label_data_out_cv_residual_tone.csv"))
+
+df_labels_pure_substance <- read_csv(
+  paste0(data_dir, "/in_val/label_data_out_non_neutral.csv")) %>%
+  rownames_to_column(var = "row_idx") %>%
+  mutate(true_cat = case_when(
+    Tone      ~ "Tone",
+    Substance ~ "Substance",
+    # Neutral should not occur, keep it as failsave
+    T         ~ "Neutral"
+  )) %>%
+  select(c(id,sentence,true_cat,row_idx))
