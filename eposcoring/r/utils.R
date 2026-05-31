@@ -93,14 +93,10 @@ oversample_minority <- function(X, y, class_ratio, seed = 0L) {
   
   cat(sprintf(
     paste0(
-      # "Oversampling summary: \nTotal samples=%d\n",
-      # "Majority count=%d\n",
       "Minority count before oversampling=%d\n",
       "Minority n-oversampled=%d\n",
       "Total samples after oversampling=%d"
       ), 
-    # length(y),
-    # maj_count,
     min_have,
     length(y[extra_idx]),
     length(c(y, y[extra_idx]))
