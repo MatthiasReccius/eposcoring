@@ -7,8 +7,8 @@
 #   Mirrors sklearn.model_selection.StratifiedKFold(shuffle=True, random_state=seed).
 #   Returns a list of n_splits lists, each with $train_idx and $test_idx (1-based).
 # ---------------------------------------------------------------------------
-stratified_kfold <- function(y, n_splits, seed = 42L) {
-  set.seed(seed)
+stratified_kfold <- function(y, n_splits, seed = NULL) {
+  if (!is.null(seed)) set.seed(seed)
   y     <- as.character(y)
   n     <- length(y)
   classes <- sort(unique(y))

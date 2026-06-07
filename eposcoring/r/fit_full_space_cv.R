@@ -33,8 +33,9 @@ run_plsda_cv <- function(
   id_col,
   dist_measure       = "centroids.dist",
   run_nested_cv      = TRUE,
-  max_x              = 20L,
-  max_k              = 10L,
+  # max_x              = 20L,
+  test_keepX         = c(1,2,3,5,8,12,15,20,30,40),
+  max_k              = 8L,
   x_final_fit        = NULL,
   k_final_fit        = NULL,
   class_levels       = NULL,
@@ -42,7 +43,8 @@ run_plsda_cv <- function(
   n_outer_splits     = 5L,
   n_folds_tuning     = 5L,
   nrepeat_cv         = 10L,
-  nrepeat_final      = 50L,
+  nrepeat_inner      = 5L,
+  nrepeat_final      = 25L,
   max_pls_components = NULL,
   class_ratio_train  = c(1, 1),
   seed               = 20L,
@@ -157,7 +159,7 @@ run_plsda_cv <- function(
   .inner_cv <- function(X_tr, y_tr) {
     if (is.null(max_k)) max_k <- .max_k(nrow(X_tr))
     # max_k   <- .max_k(nrow(X_tr))
-    folds_i <- stratified_kfold(as.character(y_tr), n_splits = n_inner_splits, seed = seed)
+    folds_i <- stratified_kfold(as.character(y_tr), n_splits = n_inner_splits, seed = NULL)
     # message(sprintf("    Created %d inner folds with stratification.", n_inner_splits))
     rows <- lapply(seq_len(max_k), function(K) {
       scores <- vapply(folds_i, function(fold) {
@@ -193,7 +195,7 @@ run_plsda_cv <- function(
     # max_k      <- .max_k(nrow(X_tr))
     # max_k      <- 10L
     p          <- ncol(X_tr)
-    test_keepX <- as.integer(seq(1L, max_x))
+    # test_keepX <- as.integer(seq(1L, max_x))
     y_fac <- factor(as.character(y_tr), levels = class_levels)
     tune_res <- tune.splsda(
       X_tr, y_fac,
@@ -205,7 +207,6 @@ run_plsda_cv <- function(
       measure     = "BER",
       dist        = dist_measure,
       progressBar = FALSE,
-      seed        = seed,
       BPPARAM     = BiocParallel::SerialParam()
     )
     # mixOmics >= 6.24 returns choice.ncomp as list(ncomp=, stable=)
@@ -217,46 +218,68 @@ run_plsda_cv <- function(
 
   if (isTRUE(run_nested_cv)){
   # ---- 10. Nested outer CV (performance estimation) -----------------------
-  # Stratify data row indices into CV folds:
-    outer_folds <- stratified_kfold(as.character(y_cv), n_splits = n_outer_splits, seed = seed)
-    message(sprintf("  Created %d outer folds with stratification.", n_outer_splits))
-    outer_rows <- lapply(seq_along(outer_folds), function(fold_i) {
-      fold    <- outer_folds[[fold_i]]
-      X_outer <- X_cv[fold$train_idx, , drop = FALSE]
-      y_outer <- y_cv[fold$train_idx]
-      X_test  <- X_cv[fold$test_idx,  , drop = FALSE]
-      y_test  <- y_cv[fold$test_idx]
+  # Single global seed for the entire nested-CV procedure: every outer repeat,
+  # every stratified_kfold call, and every tune.splsda invocation consumes from
+  # the same RNG stream, so repeats yield genuinely different partitions while
+  # remaining reproducible from `seed`.
+    set.seed(seed)
 
-      if (isTRUE(oversample_mnrty)) {
-        os <- .oversample(X_outer, y_outer)
-        X_outer <- os$X
-        y_outer <- factor(os$y, levels = class_levels)
-        message(sprintf("  Outer fold %d: oversampled training data to %d samples", fold_i, nrow(X_os)))
-      }
+    repeat_rows <- lapply(seq_len(nrepeat_cv), function(rep_i) {
+      outer_folds <- stratified_kfold(as.character(y_cv),
+                                      n_splits = n_outer_splits,
+                                      seed = NULL)
+      message(sprintf("  [repeat %d/%d] created %d outer folds",
+                      rep_i, nrepeat_cv, n_outer_splits))
 
-      if (classifier == "splsda") {
-        tuned   <- .tune_splsda(X_outer, y_outer, seed, nrepeat_cv,n_inner_splits)
-        k_f     <- tuned$k_star
-        keepX_f <- tuned$keepX
-      } else {
-        inner_res <- .inner_cv(X_outer, y_outer)
-        k_f       <- inner_res$k_star
-        keepX_f   <- NULL
-      }
+      outer_rows <- lapply(seq_along(outer_folds), function(fold_i) {
+        fold    <- outer_folds[[fold_i]]
+        X_outer <- X_cv[fold$train_idx, , drop = FALSE]
+        y_outer <- y_cv[fold$train_idx]
+        X_test  <- X_cv[fold$test_idx,  , drop = FALSE]
+        y_test  <- y_cv[fold$test_idx]
 
-      message(sprintf("  Outer fold %d: selected K=%d", fold_i, k_f))
-      model_f <- .fit_model(X_outer, y_outer, k_f, keepX = keepX_f)
-      prd_f   <- .predict_labels(model_f, X_test, K = k_f)
-      score_f <- balanced_accuracy(as.character(y_test), prd_f)
+        if (isTRUE(oversample_mnrty)) {
+          os <- .oversample(X_outer, y_outer)
+          X_outer <- os$X
+          y_outer <- factor(os$y, levels = class_levels)
+        }
 
-      cat(sprintf("  outer fold %d: K*=%d  balanced_acc=%.3f\n\n\n", fold_i, k_f, score_f))
-      data.frame(outer_fold = fold_i, best_k = k_f, balanced_acc = score_f)
+        if (classifier == "splsda") {
+          tuned   <- .tune_splsda(X_outer, y_outer, seed,
+                                  nrepeat_inner, n_inner_splits)
+          k_f     <- tuned$k_star
+          keepX_f <- tuned$keepX
+        } else {
+          inner_res <- .inner_cv(X_outer, y_outer)
+          k_f       <- inner_res$k_star
+          keepX_f   <- NA_integer_
+        }
+
+        model_f <- .fit_model(X_outer, y_outer, k_f, keepX = keepX_f)
+        prd_f   <- .predict_labels(model_f, X_test, K = k_f)
+        score_f <- balanced_accuracy(as.character(y_test), prd_f)
+
+        cat(sprintf("  rep %d  outer fold %d: K*=%d  balanced_acc=%.3f\n",
+                    rep_i, fold_i, k_f, score_f))
+
+        tibble::tibble(
+          repeat_i     = rep_i,
+          outer_fold   = fold_i,
+          best_k       = k_f,
+          keepX_f      = I(list(keepX_f)),
+          balanced_acc = score_f,
+          y_test       = y_test,
+          y_pred       = prd_f
+        )
+      })
+      do.call(rbind, outer_rows)
     })
 
-    nested_df   <- do.call(rbind, outer_rows)
+    nested_df   <- do.call(rbind, repeat_rows)
     nested_mean <- mean(nested_df$balanced_acc, na.rm = TRUE)
     nested_std  <- sd(nested_df$balanced_acc,   na.rm = TRUE)
-    cat(sprintf("[run_plsda_cv] nested CV: %.3f ± %.3f\n", nested_mean, nested_std))
+    cat(sprintf("[run_plsda_cv] nested CV (%d repeats × %d folds): %.3f ± %.3f\n",
+                nrepeat_cv, n_outer_splits, nested_mean, nested_std))
   }
 
   else{
@@ -265,6 +288,7 @@ run_plsda_cv <- function(
 
 
   # ---- 11. Final K / keepX selection on all data --------------------------
+  set.seed(seed)
   if (isTRUE(oversample_mnrty)) {
     os_all <- .oversample(X_cv, y_cv)
     X_cv   <- os_all$X
@@ -294,7 +318,7 @@ run_plsda_cv <- function(
                                  keepX = if (classifier == "splsda") diag_keepX else NULL)
   }
 
-  perf_final  <- perf(final_model, validation = "Mfold", folds = n_outer_splits, nrepeat = nrepeat_final,
+  perf_final  <- perf(final_model, validation = "Mfold", folds = n_folds_tuning, nrepeat = nrepeat_final,
                      dist = dist_measure, progressBar = FALSE, seed = seed)
   cat(sprintf("[run_plsda_cv] final model: K*=%d  plot_k=%d  classifier=%s\n",
               best_k, plot_k, classifier))

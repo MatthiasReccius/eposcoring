@@ -18,4 +18,6 @@ eposcoring/data/in_val
 eposcoring/data/out_val
 eposcoring/data/temp
 eposcoring/data/cache_dir
+eposcoring/data/model_fits
 eposcoring/data/plots
+eposcoring/data/tables

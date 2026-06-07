@@ -128,7 +128,7 @@ def embed_and_cache_polar_pairs(
             f"polar_pair_names from epo_dim."
         )
 
-    from eposcoring.scripts.eval_lda_validation import _embed_sentences  # noqa: F401
+    from eposcoring.scripts.eval_lda_validation import _embed_sentences 
     # Use get_pole_embedding directly (matches _embed_and_project_pca exactly)
     lm.model.to(epo_dim.device)
     lm.model.eval()
