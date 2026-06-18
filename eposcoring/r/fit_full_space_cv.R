@@ -31,6 +31,7 @@ run_plsda_cv <- function(
   polar_cats,
   classifier,
   id_col,
+  compare_dists      = FALSE,
   dist_measure       = "centroids.dist",
   run_nested_cv      = TRUE,
   # max_x              = 20L,
@@ -192,10 +193,7 @@ run_plsda_cv <- function(
 
   # ---- 9. Inner CV for splsda (via mixOmics::tune.splsda; picks K + keepX) ----
   .tune_splsda <- function(X_tr, y_tr, seed, nrepeat, n_folds) {
-    # max_k      <- .max_k(nrow(X_tr))
-    # max_k      <- 10L
     p          <- ncol(X_tr)
-    # test_keepX <- as.integer(seq(1L, max_x))
     y_fac <- factor(as.character(y_tr), levels = class_levels)
     tune_res <- tune.splsda(
       X_tr, y_fac,
@@ -212,6 +210,7 @@ run_plsda_cv <- function(
     # mixOmics >= 6.24 returns choice.ncomp as list(ncomp=, stable=)
     raw_ncomp  <- tune_res$choice.ncomp
     best_ncomp <- as.integer(if (is.list(raw_ncomp)) raw_ncomp$ncomp else raw_ncomp)
+    if (length(best_ncomp) == 0L || is.na(best_ncomp)) best_ncomp <- max_k
     best_keepX <- as.integer(tune_res$choice.keepX)[seq_len(best_ncomp)]
     list(k_star = best_ncomp, keepX = best_keepX, tune_res = tune_res)
   }
@@ -309,17 +308,25 @@ run_plsda_cv <- function(
     diag_keepX <- NULL
     plot_k     <- min(.max_k(nrow(X_cv)), 5L)
   }
-
+  message(best_k)
   if(!is.null(k_final_fit) && !is.null(x_final_fit)) {
       final_model <- .fit_model(X_cv, y_cv, k_final_fit, x_final_fit)
   }
   else {
-      final_model <- .fit_model(X_cv, y_cv, plot_k,
+      final_model <- .fit_model(X_cv, y_cv, best_k,
                                  keepX = if (classifier == "splsda") diag_keepX else NULL)
   }
 
   perf_final  <- perf(final_model, validation = "Mfold", folds = n_folds_tuning, nrepeat = nrepeat_final,
                      dist = dist_measure, progressBar = FALSE, seed = seed)
+
+  if(isTRUE(compare_dists)) {
+    final_model_range <- .fit_model(X_cv, y_cv, plot_k,
+                                    keepX = if (classifier == "splsda") diag_keepX else NULL)
+    perf_final_range  <- perf(final_model_range, validation = "Mfold", folds = n_folds_tuning, nrepeat = nrepeat_final,
+                              dist = dist_measure, progressBar = FALSE, seed = seed)
+  }
+  
   cat(sprintf("[run_plsda_cv] final model: K*=%d  plot_k=%d  classifier=%s\n",
               best_k, plot_k, classifier))
 
@@ -329,12 +336,14 @@ run_plsda_cv <- function(
   predict_data <- predict(final_model, newdata = X_cv)
 
   list(
-    model          = final_model,
-    perf_final     = perf_final,
-    tune_res       = if (classifier == "splsda") tune_res else NULL,
-    predict_data   = predict_data,
-    eval_tbl       = eval_tbl,
-    nested_cv      = nested_df,
-    label_map      = label_map
+    model            = final_model,
+    perf_final       = perf_final,
+    perf_final_comp  = if (compare_dists && classifier == "splsda") perf_final_range else NULL,
+    perf_final_range = perf_final_range,
+    tune_res         = if (classifier == "splsda") tune_res else NULL,
+    predict_data     = predict_data,
+    eval_tbl         = eval_tbl,
+    nested_cv        = nested_df,
+    label_map        = label_map
     )
 }
