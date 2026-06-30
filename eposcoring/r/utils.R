@@ -1,6 +1,4 @@
 # Shared helpers for eposcoring R analysis scripts.
-# Source this file at the top of fit_full_space_cv.R.
-
 
 # ---------------------------------------------------------------------------
 # stratified_kfold

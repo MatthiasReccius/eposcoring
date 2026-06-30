@@ -3,14 +3,6 @@
 # runs mixOmics::plsda or ::splsda model including cv hyperparameter tuning,
 # estimates generalization with nested CV,
 # returns a named list.
-#
-# Dependencies
-# ------------
-#   library(mixOmics)
-#   library(reticulate)   # loads .npz / .npy files via numpy
-#   library(ggplot2)      # diagnostic perf() plot
-#   source("eposcoring/r/utils.R")
-
 
 library(mixOmics)
 library(reticulate)

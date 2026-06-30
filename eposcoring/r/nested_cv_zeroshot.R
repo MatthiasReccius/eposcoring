@@ -4,12 +4,6 @@
 # in the inner loop is the choice of candidate-label set: every set has
 # already been scored against all cv_data once in Python, so the CV here is
 # pure index lookup against a precomputed predictions matrix.
-#
-# Dependencies
-# ------------
-#   library(jsonlite)               # read label_maps JSON
-#   source("eposcoring/r/utils.R")  # stratified_kfold, balanced_accuracy, make_label_map
-
 
 library(here)
 library(jsonlite)
