@@ -21,3 +21,6 @@ eposcoring/data/cache_dir
 eposcoring/data/model_fits
 eposcoring/data/plots
 eposcoring/data/tables
+
+# model weights
+downloads/neobert/model.safetensors
