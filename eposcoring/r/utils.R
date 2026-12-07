@@ -101,8 +101,7 @@ oversample_minority <- function(X, y, class_ratio, seed = 0L) {
   ))
 
   list(
-    # X = rbind(X, X[extra_idx, , drop = FALSE]),
-    # y = c(y, y[extra_idx])
-    X = X_orig, y = y_orig
+    X = rbind(X, X[extra_idx, , drop = FALSE]),
+    y = c(y, y[extra_idx])
   )
 }

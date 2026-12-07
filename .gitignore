@@ -24,3 +24,6 @@ eposcoring/data/tables
 
 # model weights
 downloads/neobert/model.safetensors
+
+# local review/working notes
+docs/plsda_cleanup_plan.md
