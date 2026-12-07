@@ -1,0 +1,26 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Environment variables
+.env
+
+# data
+eposcoring/data/out
+eposcoring/data/in_val
+eposcoring/data/out_val
+eposcoring/data/temp
+eposcoring/data/cache_dir
+eposcoring/data/model_fits
+eposcoring/data/plots
+eposcoring/data/tables
+
+# model weights
+downloads/neobert/model.safetensors
