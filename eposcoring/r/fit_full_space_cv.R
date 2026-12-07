@@ -26,7 +26,6 @@ run_plsda_cv <- function(
   compare_dists      = FALSE,
   dist_measure       = "centroids.dist",
   run_nested_cv      = TRUE,
-  # max_x              = 20L,
   test_keepX         = c(1,2,3,5,8,12,15,20,30,40),
   max_k              = 8L,
   x_final_fit        = NULL,
@@ -185,7 +184,6 @@ run_plsda_cv <- function(
 
   # ---- 9. Inner CV for splsda (via mixOmics::tune.splsda; picks K + keepX) ----
   .tune_splsda <- function(X_tr, y_tr, seed, nrepeat, n_folds) {
-    p          <- ncol(X_tr)
     y_fac <- factor(as.character(y_tr), levels = class_levels)
     tune_res <- tune.splsda(
       X_tr, y_fac,
@@ -199,7 +197,7 @@ run_plsda_cv <- function(
       progressBar = FALSE,
       BPPARAM     = BiocParallel::SerialParam()
     )
-    # mixOmics >= 6.24 returns choice.ncomp as list(ncomp=, stable=)
+    # mixOmics == 6.24 returns choice.ncomp as list(ncomp=, stable=)
     raw_ncomp  <- tune_res$choice.ncomp
     best_ncomp <- as.integer(if (is.list(raw_ncomp)) raw_ncomp$ncomp else raw_ncomp)
     if (length(best_ncomp) == 0L || is.na(best_ncomp)) best_ncomp <- max_k
@@ -312,6 +310,7 @@ run_plsda_cv <- function(
   perf_final  <- perf(final_model, validation = "Mfold", folds = n_folds_tuning, nrepeat = nrepeat_final,
                      dist = dist_measure, progressBar = FALSE, seed = seed)
 
+  perf_final_range <- NULL
   if(isTRUE(compare_dists)) {
     final_model_range <- .fit_model(X_cv, y_cv, plot_k,
                                     keepX = if (classifier == "splsda") diag_keepX else NULL)
@@ -331,7 +330,6 @@ run_plsda_cv <- function(
     model            = final_model,
     perf_final       = perf_final,
     perf_final_comp  = if (compare_dists && classifier == "splsda") perf_final_range else NULL,
-    perf_final_range = perf_final_range,
     tune_res         = if (classifier == "splsda") tune_res else NULL,
     predict_data     = predict_data,
     eval_tbl         = eval_tbl,
